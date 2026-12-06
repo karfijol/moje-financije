@@ -1,5 +1,5 @@
 {
-  "version": "1.8.0",
+  "version": "1.9.0",
   "date": "2026-12-06",
-  "changes": "Prikaz verzije aplikacije i obavijest o novoj verziji pri pokretanju."
+  "changes": "Automatska dnevna sigurnosna kopija u mapu na računalu (npr. D:\\Budget)."
 }

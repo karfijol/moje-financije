@@ -75,3 +75,10 @@ vendor/               Chart.js 4, pdf.js 4 i Tesseract.js 5 s hrvatskim jezikom 
 1. U `js/version.js` povećati `APP_VERSION` (npr. 1.8.0 → 1.9.0) i `APP_DATE`.
 2. Isti broj, datum i kratak opis upisati u `version.json`.
 3. Učitati cijelu mapu na GitHub. Aplikacija će pri sljedećem pokretanju ponuditi novu verziju.
+
+## Sigurnosna kopija
+U Postavkama → Sigurnosna kopija odaberite mapu (npr. `D:\Budget`). Aplikacija (Chrome/Edge na računalu) u podmapu `Sigurnosne kopije` sprema:
+- svaki dan `financije-GGGG-MM-DD.json` – sve podatke i postavke (bez GitHub tokena i Claude ključa), zadnjih 60 dana;
+- pri svakoj novoj verziji mapu `aplikacija-vX.Y.Z` – cijelu aplikaciju, zadnjih 10 verzija.
+
+Pri pakiranju nove verzije pokrenuti generiranje `js/files.js` (popis datoteka aplikacije).

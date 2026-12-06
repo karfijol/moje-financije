@@ -5,6 +5,9 @@ import { detectPbz, parsePbzAccount, parsePbzCard, parseCsv } from './parse.js';
 import { EXPENSE_CATS, INCOME_CATS, TRANSFER_CAT, ALL_CATS, catColor, catIcon, categorize, merchantOf } from './categories.js';
 import { ocrReceipt, itemKeyNorm, parseReceiptText } from './ocr.js';
 import { installFeatures } from './features.js';
+import { backupSupported, chooseFolder, disableBackup, writeBackup as writeBackupRaw, backupMeta, backedUpToday, hasFolder, restorePrefs, BACKUP_SUBFOLDER, BACKUP_KEEP } from './backup.js';
+import { APP_FILES } from './files.js';
+const writeBackup = (d, o = {}) => writeBackupRaw(d, { ...o, version: APP_VERSION, files: APP_FILES });
 import { getClaudeCfg, setClaudeCfg, prepareImage, readReceipt, testKey, ITEM_SUBCATS } from './receipts.js';
 import { loadLocal, saveLocal, emptyData, getGithubCfg, setGithubCfg, pullGithub, pushGithub, pullReports } from './store.js';
 
@@ -40,8 +43,10 @@ const mLabel = (m) => `${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
 const mShort = (m) => `${MSHORT[+m.slice(5) - 1]} ${m.slice(2, 4)}`;
 const fmtDate = (d) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}.`;
 
+let bkTimer;
 function save() {
   saveLocal(data);
+  if (backupSupported()) { clearTimeout(bkTimer); bkTimer = setTimeout(() => autoBackup(), 8000); }
   const cfg = getGithubCfg();
   if (cfg) { clearTimeout(pushTimer); pushTimer = setTimeout(() => syncPush(true), 2500); }
 }
@@ -610,7 +615,13 @@ $('#bkExport').onclick = () => {
 };
 $('#bkImport').onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  try { const d = JSON.parse(await f.text()); if (!d.transactions) throw new Error('Nije ispravna kopija.'); data = { ...emptyData(), ...d }; save(); render(); toast('Kopija učitana.'); }
+  try {
+    const d = JSON.parse(await f.text()); if (!d.transactions) throw new Error('Nije ispravna kopija.');
+    const meta = d._kopija; delete d._kopija;
+    if (meta?.postavke) { restorePrefs(meta.postavke); FX.init(); }
+    data = { ...emptyData(), ...d }; save(); render();
+    toast(`Kopija učitana${meta?.spremljeno ? ` (spremljena ${new Date(meta.spremljeno).toLocaleString('hr-HR')})` : ''}.`);
+  }
   catch (err) { toast('Greška: ' + esc(err.message)); }
 };
 $('#wipe').onclick = () => {
@@ -1039,7 +1050,70 @@ $('#dlg').addEventListener('close', () => $('#dlg').classList.remove('wide'));
   FX.init();
   go(FX.startView());
   initVersion();
+  initBackup();
 })();
+
+// ---------- Automatska dnevna kopija u mapu na računalu ----------
+async function autoBackup() {
+  if (!backupSupported() || !data.transactions.length) return;
+  try {
+    const first = !backedUpToday();
+    const r = await writeBackup(data);
+    if (r.ok && (first || (r.app && !r.app.skipped))) toast(bkMsg(r));
+    if (!r.ok && r.reason === 'dopustenje') askBackupPermission();
+  } catch (e) { console.warn('Kopija', e); }
+  renderBackup();
+}
+function bkMsg(r) {
+  let t = `💾 Kopija podataka spremljena (${esc(r.file)})`;
+  if (r.app?.ok && !r.app.skipped) t += ` + kopija aplikacije v${APP_VERSION} (${r.app.count} datoteka)`;
+  if (r.app && !r.app.ok) t += `. ⚠️ Kopija aplikacije nije uspjela: ${esc(r.app.error || '')}`;
+  return t + '.';
+}
+function askBackupPermission() {
+  const el = toast(`💾 Za dnevnu kopiju u mapu „${esc(backupMeta().folder || '')}” potrebno je dopuštenje. <button class="btn sm" id="bkAllow">Dopusti</button>`, 15000);
+  const b = document.getElementById('bkAllow');
+  if (b) b.onclick = async () => { const r = await writeBackup(data, { ask: true }).catch(() => ({ ok: false })); $('#toast').hidden = true; if (r.ok) toast(bkMsg(r)); renderBackup(); };
+}
+async function renderBackup() {
+  const box = $('#bkAuto'); if (!box) return;
+  if (!backupSupported()) {
+    $('#bkState').textContent = 'nije dostupno'; $('#bkState').className = 'pill';
+    $('#bkInfo').innerHTML = 'Automatska kopija u mapu radi u <b>Chromeu ili Edgeu na računalu</b> (najbolje u instaliranoj aplikaciji). Na mobitelu koristite ručni izvoz ispod; podaci su ionako i na GitHubu.';
+    ['#bkChoose', '#bkNow', '#bkOff'].forEach((s) => ($(s).hidden = true));
+    return;
+  }
+  const m = backupMeta(); const on = await hasFolder();
+  const when = m.last ? new Date(m.last).toLocaleString('hr-HR', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  $('#bkState').textContent = !on ? 'isključeno' : backedUpToday() ? '✓ danas spremljeno' : 'čeka';
+  if (on && backedUpToday() && m.appSaved !== APP_VERSION) $('#bkState').textContent = '✓ podaci · aplikacija čeka';
+  $('#bkState').className = 'pill ' + (!on ? '' : backedUpToday() ? 'ok' : 'warn');
+  $('#bkInfo').innerHTML = on
+    ? `Mapa: <b>${esc(m.folder)}</b> → podmapa <b>${BACKUP_SUBFOLDER}</b>.<br>• <b>Podaci</b>: svaki dan <code>financije-GGGG-MM-DD.json</code> (svi podaci i postavke, bez tokena i ključeva); tijekom dana se osvježava nakon izmjena. Čuva se zadnjih ${BACKUP_KEEP} dana.<br>• <b>Aplikacija</b>: cijela mapa <code>aplikacija-vX.Y.Z</code> pri svakoj novoj verziji (zadnjih 10 verzija).${when ? `<br>Zadnja kopija podataka: <b>${when}</b> (${esc(m.lastFile || '')})` : ''}${m.appSaved ? `<br>Kopija aplikacije: <b>${esc(m.appFolder || '')}</b>` : ''}`
+    : 'Odaberite mapu (npr. <b>D:\\Budget</b>) i aplikacija će u nju svaki dan sama spremati kopiju podataka, a pri svakoj novoj verziji i kopiju cijele aplikacije.';
+  $('#bkChoose').textContent = on ? '📁 Promijeni mapu' : '📁 Odaberi mapu';
+  $('#bkNow').hidden = !on; $('#bkOff').hidden = !on;
+}
+function initBackup() {
+  if ($('#bkChoose')) {
+    $('#bkChoose').onclick = async () => {
+      try { await chooseFolder(); const r = await writeBackup(data, { ask: true }); toast(r.ok ? bkMsg(r) : 'Mapa odabrana, ali spremanje nije dopušteno.', 7000); }
+      catch (e) { if (e.name !== 'AbortError') toast('Greška: ' + esc(e.message)); }
+      renderBackup();
+    };
+    $('#bkNow').onclick = async () => {
+      try { const r = await writeBackup(data, { ask: true }); toast(r.ok ? bkMsg(r) : 'Spremanje nije dopušteno.', 7000); }
+      catch (e) { toast('Greška: ' + esc(e.message)); }
+      renderBackup();
+    };
+    $('#bkOff').onclick = async () => { await disableBackup(); toast('Automatska kopija isključena. Postojeće datoteke ostaju u mapi.'); renderBackup(); };
+  }
+  renderBackup();
+  if (backupSupported()) {
+    setTimeout(autoBackup, 3000);
+    setInterval(() => { if (!backedUpToday()) autoBackup(); }, 30 * 60 * 1000); // ako aplikacija ostane otvorena preko ponoći
+  }
+}
 
 function initVersion() {
   $('#appVerSide').textContent = versionLabel();

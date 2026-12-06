@@ -5,7 +5,7 @@
 // Pozivi na GitHub i Claude API nikad se ne spremaju.
 const CACHE = 'moje-financije-app';
 const CORE = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
-  'js/version.js', 'js/app.js', 'js/features.js', 'js/categories.js', 'js/parse.js', 'js/pdflines.js', 'js/store.js', 'js/receipts.js', 'js/ocr.js',
+  'js/version.js', 'js/backup.js', 'js/files.js', 'js/app.js', 'js/features.js', 'js/categories.js', 'js/parse.js', 'js/pdflines.js', 'js/store.js', 'js/receipts.js', 'js/ocr.js',
   'vendor/chart.umd.min.js', 'vendor/chartjs-chart-sankey.min.js', 'vendor/pdf.min.mjs'];
 
 self.addEventListener('install', (e) => {

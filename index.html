@@ -290,7 +290,12 @@
       <div class="grid g-1-1">
         <div class="card">
           <h3>Sigurnosna kopija</h3>
-          <p class="muted">Izvezite sve podatke u datoteku i učitajte ih na drugom uređaju.</p>
+          <div class="bk-auto" id="bkAuto">
+            <div class="bk-head"><b>💾 Automatska dnevna kopija</b><span class="pill" id="bkState"></span></div>
+            <p class="muted small" id="bkInfo"></p>
+            <div class="row-btns"><button class="btn" id="bkChoose">📁 Odaberi mapu</button><button class="btn ghost" id="bkNow">Spremi kopiju sada</button><button class="btn ghost danger" id="bkOff">Isključi</button></div>
+          </div>
+          <p class="muted">Ručno: izvezite sve podatke u datoteku i učitajte ih na drugom uređaju.</p>
           <div class="row-btns"><button class="btn" id="bkExport">Izvezi (.json)</button><label class="btn ghost">Uvezi kopiju<input type="file" id="bkImport" accept=".json" hidden></label></div>
           <h3 class="mt">Pravila razvrstavanja</h3>
           <p class="muted">Pravila nastaju kad promijenite kategoriju i odaberete „primijeni na slične”.</p>
