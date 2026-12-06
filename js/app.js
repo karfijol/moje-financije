@@ -1066,7 +1066,7 @@ async function autoBackup() {
 }
 function bkMsg(r) {
   let t = `💾 Kopija podataka spremljena (${esc(r.file)})`;
-  if (r.app?.ok && !r.app.skipped) t += ` + kopija aplikacije v${APP_VERSION} (${r.app.count} datoteka)`;
+  if (r.app?.ok && !r.app.skipped) t += ` + kopija aplikacije v${APP_VERSION} (${r.app.count} datoteka${r.app.missing?.length ? `; preskočeno: ${esc(r.app.missing.join(', '))}` : ''})`;
   if (r.app && !r.app.ok) t += `. ⚠️ Kopija aplikacije nije uspjela: ${esc(r.app.error || '')}`;
   return t + '.';
 }

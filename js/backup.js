@@ -93,15 +93,21 @@ async function writeAppCopy(dir, version, files) {
     try { await dir.getDirectoryHandle(folder); return { ok: true, skipped: true, folder }; } catch (e) { /* mapa obrisana – spremi ponovno */ }
   }
   const tmp = await dir.getDirectoryHandle(folder, { create: true });
-  let n = 0;
-  for (const rel of files) {
-    const res = await fetch(rel, { cache: 'no-cache' });
-    if (!res.ok) throw new Error(`${rel}: HTTP ${res.status}`);
+  const put = async (rel, body) => {
     const parts = rel.split('/'); let d = tmp;
     for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: true });
     const w = await (await d.getFileHandle(parts.at(-1), { create: true })).createWritable();
-    await w.write(await res.blob()); await w.close(); n++;
+    await w.write(body); await w.close();
+  };
+  let n = 0; const missing = [];
+  for (const rel of files) {
+    let res = null;
+    try { res = await fetch(rel, { cache: 'no-cache' }); } catch (e) {}
+    if (!res || !res.ok) { missing.push(rel); continue; }
+    await put(rel, await res.blob()); n++;
   }
+  await put('.nojekyll', ''); n++; // prazna datoteka potrebna za GitHub Pages (preglednik je ne može preuzeti)
+  if (n < 5) throw new Error('aplikacija nije dostupna s poslužitelja');
   setMeta({ appSaved: version, appFolder: folder, appSavedAt: new Date().toISOString() });
   try {
     const vers = [];
@@ -109,7 +115,7 @@ async function writeAppCopy(dir, version, files) {
     const key = (s) => s.replace('aplikacija-v', '').split('.').map((x) => x.padStart(4, '0')).join('.');
     vers.sort((a, b) => (key(a) < key(b) ? 1 : -1)).slice(KEEP_APP).forEach((nm) => dir.removeEntry(nm, { recursive: true }).catch(() => {}));
   } catch (e) {}
-  return { ok: true, folder, count: n };
+  return { ok: true, folder, count: n, missing };
 }
 
 export const backedUpToday = () => (backupMeta().last || '').slice(0, 10) === today() || (backupMeta().lastFile || '').includes(today());

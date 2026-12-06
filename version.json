@@ -1,5 +1,5 @@
 {
-  "version": "1.9.0",
+  "version": "1.9.1",
   "date": "2026-12-06",
-  "changes": "Automatska dnevna sigurnosna kopija u mapu na računalu (npr. D:\\Budget)."
+  "changes": "Ispravak: kopija aplikacije više ne javlja grešku za datoteku .nojekyll."
 }
