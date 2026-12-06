@@ -1,3 +1,4 @@
+import { versionLabel, checkForUpdate, APP_VERSION } from './version.js';
 import * as pdfjs from '../vendor/pdf.min.mjs';
 import { pdfLines } from './pdflines.js';
 import { detectPbz, parsePbzAccount, parsePbzCard, parseCsv } from './parse.js';
@@ -1037,4 +1038,19 @@ $('#dlg').addEventListener('close', () => $('#dlg').classList.remove('wide'));
   }
   FX.init();
   go(FX.startView());
+  initVersion();
 })();
+
+function initVersion() {
+  $('#appVerSide').textContent = versionLabel();
+  $('#appVerSet').textContent = versionLabel();
+  const u = new URL(location.href);
+  if (u.searchParams.has('v')) { u.searchParams.delete('v'); history.replaceState(null, '', u.href); }
+  const showRemote = (r) => { if (r?.version) $('#appVerRemote').textContent = r.version === APP_VERSION ? ' · najnovija' : ` · na GitHubu: v${r.version}`; };
+  $('#btnCheckUpd').onclick = async () => {
+    const b = $('#btnCheckUpd'); b.disabled = true; b.textContent = 'Provjeravam…';
+    showRemote(await checkForUpdate({ manual: true, toast, esc }));
+    b.disabled = false; b.textContent = '🔄 Provjeri ima li nove verzije';
+  };
+  setTimeout(() => checkForUpdate({ toast, esc }).then(showRemote), 1200);
+}

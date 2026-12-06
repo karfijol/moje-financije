@@ -1,17 +1,24 @@
 // Service worker: aplikacija se može instalirati i radi bez interneta.
-// Kod aplikacije: prvo mreža (da se nove verzije odmah vide), pa spremljena kopija.
-// Velike biblioteke (pdf.js, OCR, rječnik): iz spremljene kopije.
+// Sve datoteke aplikacije poslužuju se iz spremljene kopije, pa je učitana verzija stalna.
+// Novu verziju aplikacija sama ponudi pri pokretanju (version.json) i tek na „Učitaj” obriše kopiju.
+// version.json se uvijek čita s mreže.
 // Pozivi na GitHub i Claude API nikad se ne spremaju.
-const CACHE = 'moje-financije-v7';
+const CACHE = 'moje-financije-app';
 const CORE = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
-  'js/app.js', 'js/features.js', 'js/categories.js', 'js/parse.js', 'js/pdflines.js', 'js/store.js', 'js/receipts.js', 'js/ocr.js',
+  'js/version.js', 'js/app.js', 'js/features.js', 'js/categories.js', 'js/parse.js', 'js/pdflines.js', 'js/store.js', 'js/receipts.js', 'js/ocr.js',
   'vendor/chart.umd.min.js', 'vendor/chartjs-chart-sankey.min.js', 'vendor/pdf.min.mjs'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  // Spremaju se samo datoteke koje još nisu spremljene: učitana verzija se ne mijenja dok korisnik ne odabere „Učitaj novu verziju”.
+  e.waitUntil(caches.open(CACHE).then(async (c) => {
+    for (const u of CORE) {
+      if (await c.match(u)) continue;
+      try { const res = await fetch(new Request(u, { cache: 'reload' })); if (res.ok) await c.put(u, res); } catch (err) {}
+    }
+  }).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== 'moje-financije-dijeljeno').map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
@@ -31,15 +38,10 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.pathname.includes('/vendor/')) {
-    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
-      return res;
-    })));
-    return;
-  }
-  e.respondWith(fetch(e.request).then((res) => {
-    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+  if (url.pathname.endsWith('/version.json')) return; // uvijek s mreže
+  // Prvo spremljena kopija; ako je nema (prvo pokretanje ili nakon „Učitaj novu verziju”), s mreže pa spremi.
+  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request, { cache: 'no-cache' }).then((res) => {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request.url.split('?')[0], copy)); }
     return res;
-  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || caches.match('index.html'))));
+  }).catch(() => caches.match('index.html'))));
 });

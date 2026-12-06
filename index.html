@@ -32,6 +32,7 @@
       <a data-view="postavke"><span>⚙️</span>Postavke</a>
     </nav>
     <div class="sync" id="syncState">Podaci: samo na ovom uređaju</div>
+    <div class="app-ver" id="appVerSide" title="Učitana verzija aplikacije"></div>
   </aside>
 
   <main>
@@ -241,6 +242,10 @@
     <!-- POSTAVKE -->
     <section class="view" id="v-postavke" hidden>
       <div class="card quick-links"><a class="btn ghost" data-go="investicije">📈 Investicije</a><a class="btn ghost" data-go="uvoz">⬆️ Uvoz izvoda</a><a class="btn ghost" data-go="pregled">📊 Pregled</a></div>
+      <div class="card ver-card">
+        <div><h3>O aplikaciji</h3><p class="muted small" style="margin:4px 0 0">Učitana verzija: <b id="appVerSet"></b><span id="appVerRemote"></span></p></div>
+        <button class="btn ghost" id="btnCheckUpd">🔄 Provjeri ima li nove verzije</button>
+      </div>
       <div class="grid g-1-1">
         <div class="card">
           <h3>Izgled i navike</h3>

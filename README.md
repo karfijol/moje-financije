@@ -70,3 +70,8 @@ js/receipts.js        opcionalno čitanje računa preko Claude API-ja
 js/pdflines.js        izvlačenje teksta iz PDF-a
 vendor/               Chart.js 4, pdf.js 4 i Tesseract.js 5 s hrvatskim jezikom (lokalno, bez CDN-a)
 ```
+
+## Objava nove verzije
+1. U `js/version.js` povećati `APP_VERSION` (npr. 1.8.0 → 1.9.0) i `APP_DATE`.
+2. Isti broj, datum i kratak opis upisati u `version.json`.
+3. Učitati cijelu mapu na GitHub. Aplikacija će pri sljedećem pokretanju ponuditi novu verziju.
