@@ -14,12 +14,15 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="styles.css">
 <script src="vendor/chart.umd.min.js"></script>
+<script src="vendor/chartjs-chart-sankey.min.js"></script>
+<script>try{const t=localStorage.getItem('osobne-financije-tema')||'auto';document.documentElement.dataset.theme=t==="auto"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t;}catch(e){}</script>
 </head>
 <body>
 <div class="shell">
   <aside class="side">
     <div class="brand"><span class="logo">€</span><div><b>Moje financije</b><small>osobni proračun</small></div></div>
     <nav id="nav">
+      <a data-view="danas"><span>☀️</span>Danas</a>
       <a data-view="pregled" class="active"><span>📊</span>Pregled</a>
       <a data-view="transakcije"><span>📄</span>Transakcije</a>
       <a data-view="racuni"><span>🧾</span>Računi</a>
@@ -39,11 +42,30 @@
         <button class="icon-btn" id="mNext" aria-label="Sljedeći mjesec">›</button>
       </div>
       <div class="top-actions">
-        <label class="btn cam" id="btnReceipt" title="Uslikaj račun">📷 <span>Račun</span><input type="file" id="receiptIn" accept="image/*" capture="environment" hidden></label>
-        <button class="btn ghost" id="btnIncome">+ Prihod</button>
-        <button class="btn" id="btnExpense">+ Trošak</button>
+        <button class="btn cam" id="btnReceipt" title="Dodaj račun">🧾 <span>Račun</span></button>
+        <input type="file" id="receiptIn" accept="image/*" capture="environment" hidden>
+        <input type="file" id="receiptPick" accept="image/*,application/pdf,.pdf" hidden>
+        <button class="btn ghost hide-m" id="btnIncome">+ Prihod</button>
+        <button class="btn" id="btnQuick">⚡ <span>Brzi unos</span></button>
       </div>
     </header>
+
+    <!-- DANAS -->
+    <section class="view" id="v-danas" hidden>
+      <div class="today-hero card">
+        <div class="th-main"><div class="muted small" id="tdDate"></div><div class="th-big" id="tdSpent">—</div><div class="muted">potrošeno danas</div></div>
+        <div class="th-side"><div><span class="muted small">Ovaj tjedan</span><b id="tdWeek">—</b></div><div><span class="muted small">Ovaj mjesec</span><b id="tdMonth">—</b></div><div><span class="muted small">Niz unosa</span><b id="tdStreak">—</b></div></div>
+      </div>
+      <div class="card safe" id="safeCard"></div>
+      <div class="review-banner" id="reviewBanner" hidden></div>
+      <div class="card"><div class="card-h"><h3>Brzi unos</h3><a class="link" id="tplManage" data-go="postavke">Predlošci</a></div><div class="chips" id="tplChips"></div></div>
+      <div class="grid g-1-1">
+        <div class="card"><div class="card-h"><h3>Danas</h3><button class="btn sm ghost" id="btnNoSpend">Danas bez troškova ✓</button></div><div id="todayList"></div></div>
+        <div class="card"><div class="card-h"><h3>Uskoro dospijeva</h3></div><div id="soonList"></div></div>
+      </div>
+      <div class="card week" id="weekCard"></div>
+      <div class="card reminder" id="reminderCard"><div><b>⏰ Dnevni podsjetnik</b><div class="muted small">Dodajte u kalendar na mobitelu svakodnevni podsjetnik za unos troškova. Besplatno, bez obavijesti iz aplikacije.</div></div><div class="row-btns"><input type="time" id="remTime" value="20:30"><button class="btn sm" id="btnReminder">Dodaj u kalendar</button></div></div>
+    </section>
 
     <!-- PREGLED -->
     <section class="view" id="v-pregled">
@@ -51,6 +73,7 @@
         <h2>Dobro došli 👋</h2>
         <p>Za početak učitajte PBZ izvode (tekući račun i kreditna kartica) ili Revolut CSV u odjeljku <a data-go="uvoz">Uvoz izvoda</a>, ili ručno dodajte prihod ili trošak.</p>
       </div>
+      <div class="hero card" id="hero"></div>
       <div class="kpis" id="kpis"></div>
       <div class="insights" id="insights"></div>
       <div class="ask-claude card">
@@ -69,6 +92,12 @@
         <div class="card"><div class="card-h"><h3>Budžeti ovaj mjesec</h3><a class="link" data-go="planiranje">Uredi</a></div><div id="budgetBars"></div></div>
         <div class="card"><div class="card-h"><h3>Nadolazeći planirani troškovi</h3><a class="link" data-go="planiranje">Svi planovi</a></div><div id="upcoming"></div></div>
       </div>
+      <div class="card"><div class="card-h"><h3>Tok novca</h3><span class="muted">odakle dolazi i kamo ide, odabrani mjesec</span></div><div class="chart-box sankey"><canvas id="chSankey"></canvas></div></div>
+      <div class="grid g-1-1">
+        <div class="card"><div class="card-h"><h3>Kalendar potrošnje</h3><span class="muted">klik na dan prikazuje transakcije</span></div><div class="heat" id="heat"></div></div>
+        <div class="card"><div class="card-h"><h3>Usporedba s prošlom godinom</h3><span class="muted" id="yoySub"></span></div><div class="chart-box tall"><canvas id="chYoY"></canvas></div></div>
+      </div>
+      <div class="card"><div class="card-h"><h3>Pixy photo booth i Pivara Karanac</h3><span class="muted">prihodi minus troškovi</span></div><div class="biz" id="biz"></div><div class="chart-box"><canvas id="chBiz"></canvas></div></div>
     </section>
 
     <!-- TRANSAKCIJE -->
@@ -80,9 +109,11 @@
           <select id="fType"><option value="">Prihodi i rashodi</option><option value="out">Samo rashodi</option><option value="in">Samo prihodi</option><option value="tr">Prijenosi</option></select>
           <select id="fCat"><option value="">Sve kategorije</option></select>
           <select id="fSrc"><option value="">Svi izvori</option></select>
+          <select id="fTag"><option value="">Sve oznake</option></select>
           <a class="btn ghost sm" data-go="uvoz">⬆️ Uvoz izvoda</a>
         </div>
         <div class="tx-sum" id="txSum"></div>
+        <div id="dayChip"></div>
         <div class="table-wrap"><table class="tx"><thead><tr><th>Datum</th><th>Opis</th><th>Izvor</th><th>Kategorija</th><th class="r">Iznos</th><th></th></tr></thead><tbody id="txBody"></tbody></table></div>
         <div class="more" id="txMore"></div>
       </div>
@@ -118,6 +149,21 @@
     <!-- PLANIRANJE -->
     <section class="view" id="v-planiranje" hidden>
       <div class="card">
+        <div class="card-h"><h3>Ciljevi štednje</h3><button class="btn sm" id="btnGoal">+ Novi cilj</button></div>
+        <p class="muted">Rezervni fond, izlazak iz minusa, putovanje… Svaki cilj pokazuje napredak i koliko odvajati mjesečno.</p>
+        <div class="plans" id="goals"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>Kalendar računa i rata</h3><span class="muted" id="billsSub"></span></div>
+        <p class="muted">Ponavljajuća plaćanja koja je aplikacija sama prepoznala u zadnjih 6 mjeseci.</p>
+        <div id="bills"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>Putovanja i projekti (oznake)</h3></div>
+        <p class="muted">Dodajte oznaku transakciji (npr. <b>#amsterdam</b>, <b>#karanac-kuca</b>) pri brzom unosu ili uređivanju i ovdje vidite ukupni trošak.</p>
+        <div id="tagsList"></div>
+      </div>
+      <div class="card">
         <div class="card-h"><h3>Planirani veći troškovi</h3><button class="btn sm" id="btnPlan">+ Novi plan</button></div>
         <p class="muted">Registracija, osiguranje, putovanje… Aplikacija izračuna koliko treba odvajati mjesečno da novac bude spreman na vrijeme.</p>
         <div class="plan-total" id="planTotal"></div>
@@ -138,6 +184,10 @@
           <div class="table-wrap"><table class="tx"><thead><tr><th>Vrsta</th><th>Naziv</th><th class="r">Količina</th><th class="r">Uloženo</th><th class="r">Vrijednost</th><th class="r">Prinos</th><th></th></tr></thead><tbody id="invBody"></tbody></table></div>
         </div>
         <div class="card"><div class="card-h"><h3>Raspodjela</h3></div><div class="chart-box"><canvas id="chInv"></canvas></div></div>
+      </div>
+      <div class="grid g-2-1">
+        <div class="card"><div class="card-h"><h3>Neto vrijednost kroz vrijeme</h3><span class="muted">imovina minus dugovi</span></div><div class="chart-box"><canvas id="chNet"></canvas></div></div>
+        <div class="card"><div class="card-h"><h3>Dugovi</h3><button class="btn sm" id="btnDebt">+ Dodaj</button></div><p class="muted small">Upišite preostali iznos kredita i obročnih kupnji (vidi u m-bankarstvu) i ažurirajte ga povremeno.</p><div id="debts"></div></div>
       </div>
       <div class="card">
         <div class="card-h"><h3>Kalkulator dugoročnog ulaganja</h3></div>
@@ -164,6 +214,11 @@
 
     <!-- RAČUNI -->
     <section class="view" id="v-racuni" hidden>
+      <div class="card" id="reviewCard">
+        <div class="card-h"><h3>Plaćanja bez računa</h3><span class="muted" id="reviewSub"></span></div>
+        <p class="muted small">Plaćanja s izvoda u trgovinama gdje se kupuje više vrsta stvari (hrana, drogerija, dom…), iznad praga iz Postavki, za koja nema skeniranog računa. Potvrdite kategoriju, podijelite iznos ručno ili dodajte račun (fotografija, screenshot ili PDF).</p>
+        <div id="reviewList"></div>
+      </div>
       <div class="empty-state" id="rcHint">
         <h2>🧾 Uslikajte račun nakon kupnje</h2>
         <p>Pritisnite <b>📷 Račun</b> i uslikajte račun. Aplikacija besplatno, na samom mobitelu, pročita stavke i razvrsta ih (meso, mliječni proizvodi, kozmetika, alkohol…). Račun se automatski poveže s plaćanjem s kartice, pa vidite točno na što je otišao novac. Što više računa ispravite, to aplikacija bolje prepoznaje vaše kupnje.</p>
@@ -185,6 +240,23 @@
 
     <!-- POSTAVKE -->
     <section class="view" id="v-postavke" hidden>
+      <div class="card quick-links"><a class="btn ghost" data-go="investicije">📈 Investicije</a><a class="btn ghost" data-go="uvoz">⬆️ Uvoz izvoda</a><a class="btn ghost" data-go="pregled">📊 Pregled</a></div>
+      <div class="grid g-1-1">
+        <div class="card">
+          <h3>Izgled i navike</h3>
+          <div class="form">
+            <label>Tema<select id="setTheme"><option value="auto">Automatski (prema mobitelu)</option><option value="light">Svijetla</option><option value="dark">Tamna</option></select></label>
+            <label>Prag za provjeru plaćanja bez računa (€)<input type="number" id="setReviewMin" min="0" step="1"></label>
+            <label>Cilj stope štednje (%)<input type="number" id="setSaveRate" min="0" max="80" step="1"></label>
+            <label>Dnevni podsjetnik<span class="row-btns" style="margin:0"><input type="time" id="remTime2" value="20:30"><button class="btn sm ghost" id="btnReminder2">Dodaj u kalendar</button></span></label>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Predlošci za brzi unos</h3>
+          <p class="muted small">Pojavljuju se na zaslonu Danas i u brzom unosu. Novi predložak spremite kvačicom „Spremi kao predložak” u brzom unosu.</p>
+          <div id="tplList"></div>
+        </div>
+      </div>
       <div class="grid g-1-1">
         <div class="card">
           <h3>Sinkronizacija s privatnim GitHub repozitorijem</h3>
@@ -228,13 +300,14 @@
 </div>
 
 <nav class="bottom-nav" id="bnav">
-  <a data-view="pregled" class="active">📊<small>Pregled</small></a>
+  <a data-view="danas">☀️<small>Danas</small></a>
+  <a data-view="pregled">📊<small>Pregled</small></a>
   <a data-view="transakcije">📄<small>Promet</small></a>
   <a data-view="racuni">🧾<small>Računi</small></a>
   <a data-view="planiranje">🗓️<small>Plan</small></a>
-  <a data-view="investicije">📈<small>Ulaganja</small></a>
   <a data-view="postavke">⚙️<small>Više</small></a>
 </nav>
+<button class="fab" id="fab" aria-label="Brzi unos">＋</button>
 
 <dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
 <div class="toast" id="toast" hidden></div>

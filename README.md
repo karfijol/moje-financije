@@ -6,6 +6,11 @@ Radi kao statična stranica na **GitHub Pages**. Kod je u javnom repozitoriju, a
 
 ## Mogućnosti
 
+- **Danas (mobitel):** potrošeno danas/tjedan/mjesec, „sigurno za potrošiti” po danu, niz dana unosa, predlošci, što uskoro dospijeva, tjedni sažetak, podsjetnik u kalendaru.
+- **Brzi unos:** iznos, kartica/gotovina, kategorija u 3 dodira; unos karticom se sam poveže s izvodom kartice.
+- **Provjera izvoda:** plaćanja u trgovinama bez računa – potvrda kategorije, ručna podjela ili dodavanje računa (foto, screenshot, PDF).
+- **Ciljevi, kalendar računa i rata, oznake (#putovanje), Pixy/Pivara zasebno, neto vrijednost i dugovi, usporedba s prošlom godinom, kalendar potrošnje, tok novca, svijetla i tamna tema.**
+
 - **Pregled mjeseca:** prihodi, rashodi, višak ili manjak, stopa štednje, automatski uvidi, trend za 12 mjeseci, raspodjela troškova, izvori prihoda, najveći primatelji novca.
 - **Uvoz izvoda:** PBZ tekući račun (PDF), PBZ kreditna kartica (PDF), Revolut (CSV) i opći CSV (datum, opis, iznos). Duplikati se preskaču, a otplata kartice i nadoplate Revoluta ne broje se dvaput.
 - **Transakcije:** pretraga i filtri, promjena kategorije uz pamćenje pravila za slične transakcije, ručni unos i uređivanje.
@@ -13,6 +18,11 @@ Radi kao statična stranica na **GitHub Pages**. Kod je u javnom repozitoriju, a
 - **Investicije:** portfelj (zlato, trezorski zapisi, obveznice, ETF, 3. stup…), raspodjela, kalkulator dugoročnog ulaganja i mjesečni izvještaji o mogućnostima ulaganja.
 - **Skeniranje računa (besplatno):** uslikajte račun mobitelom, aplikacija na samom uređaju pročita svaku stavku (OCR, hrvatski jezik, ništa se ne šalje na internet), razvrsta je (meso, mliječni proizvodi, kozmetika, alkohol…) i poveže račun s plaćanjem s kartice. Pregled „Što najviše kupujete” i pretraga artikala.
 - **Instalacija:** na računalu (Chrome/Edge) i mobitelu (Android/iPhone) instalira se kao prava aplikacija i radi i bez interneta. Detaljne upute su u dokumentu „Moje financije – upute za postavljanje i instalaciju”.
+
+## Dokumentacija
+
+- Korisnički priručnik: https://claude.ai/artifact/3CSoWv4rhY59AFHUbzxbUk (ažurira se uz svaku novu verziju)
+- Upute za postavljanje i instalaciju: https://claude.ai/artifact/Htj121vt3EWzDLLgPhMEjA
 
 ## Postavljanje (jednokratno)
 
@@ -51,6 +61,7 @@ index.html            sučelje
 styles.css            izgled
 sw.js                 rad bez interneta i instalacija
 js/app.js             logika aplikacije
+js/features.js        Danas, brzi unos, ciljevi, provjera, analize, tema
 js/parse.js           čitanje PBZ/Revolut/CSV izvoda
 js/categories.js      kategorije i pravila razvrstavanja
 js/store.js           lokalna pohrana + GitHub sinkronizacija

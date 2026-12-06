@@ -2,7 +2,8 @@ import * as pdfjs from '../vendor/pdf.min.mjs';
 import { pdfLines } from './pdflines.js';
 import { detectPbz, parsePbzAccount, parsePbzCard, parseCsv } from './parse.js';
 import { EXPENSE_CATS, INCOME_CATS, TRANSFER_CAT, ALL_CATS, catColor, catIcon, categorize, merchantOf } from './categories.js';
-import { ocrReceipt, itemKeyNorm } from './ocr.js';
+import { ocrReceipt, itemKeyNorm, parseReceiptText } from './ocr.js';
+import { installFeatures } from './features.js';
 import { getClaudeCfg, setClaudeCfg, prepareImage, readReceipt, testKey, ITEM_SUBCATS } from './receipts.js';
 import { loadLocal, saveLocal, emptyData, getGithubCfg, setGithubCfg, pullGithub, pushGithub, pullReports } from './store.js';
 
@@ -20,6 +21,8 @@ const INV_TYPES = ['Zlato', 'Trezorski zapisi', 'Državne obveznice', 'ETF / fon
 const INV_COLORS = ['#f5b544', '#7c9cff', '#60a5fa', '#34d399', '#a78bfa', '#22d3ee', '#fb7185', '#94a3b8'];
 let curMonth = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
 let view = 'pregled';
+let txDay = null; // filtar transakcija po danu (iz kalendara potrošnje)
+let FX = null; // dodatne mogućnosti (features.js)
 let txLimit = 150;
 const charts = {};
 
@@ -99,6 +102,7 @@ function go(v) {
   $$('#nav a, #bnav a').forEach((a) => a.classList.toggle('active', a.dataset.view === v));
   $$('.view').forEach((s) => (s.hidden = s.id !== 'v-' + v));
   $('.month-pick').style.visibility = ['pregled', 'transakcije', 'planiranje', 'racuni'].includes(v) ? 'visible' : 'hidden';
+  const vEl = document.getElementById('v-' + v); if (vEl) { vEl.classList.remove('fade-in'); void vEl.offsetWidth; vEl.classList.add('fade-in'); }
   render();
   window.scrollTo({ top: 0 });
 }
@@ -118,14 +122,21 @@ function render() {
   if (view === 'planiranje') renderPlanning();
   if (view === 'investicije') renderInvest();
   if (view === 'postavke') renderSettings();
+  if (FX) FX.afterRender(view);
 }
 
 // ---------- Chart.js zajedničke postavke ----------
-Chart.defaults.color = '#8e9bbd';
-Chart.defaults.borderColor = 'rgba(38,48,79,.6)';
+function applyChartTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  Chart.defaults.color = cs.getPropertyValue('--muted').trim() || '#8e9bbd';
+  Chart.defaults.borderColor = cs.getPropertyValue('--grid').trim() || 'rgba(38,48,79,.6)';
+  Chart.defaults.plugins.tooltip.backgroundColor = cs.getPropertyValue('--panel2').trim() || '#1a2340';
+  Chart.defaults.plugins.tooltip.borderColor = cs.getPropertyValue('--line').trim() || '#26304f';
+  Chart.defaults.plugins.tooltip.titleColor = cs.getPropertyValue('--fg').trim() || '#fff';
+  Chart.defaults.plugins.tooltip.bodyColor = cs.getPropertyValue('--fg').trim() || '#fff';
+}
+applyChartTheme();
 Chart.defaults.font.family = getComputedStyle(document.documentElement).fontFamily;
-Chart.defaults.plugins.tooltip.backgroundColor = '#1a2340';
-Chart.defaults.plugins.tooltip.borderColor = '#26304f';
 Chart.defaults.plugins.tooltip.borderWidth = 1;
 Chart.defaults.plugins.tooltip.padding = 10;
 Chart.defaults.animation.duration = 450;
@@ -193,7 +204,7 @@ function renderDashboard() {
   $('#donutSub').textContent = s.expense ? eur(s.expense) : '';
   chart('chDonut', {
     type: 'doughnut',
-    data: { labels: cats.map((c) => c[0]), datasets: [{ data: cats.map((c) => c[1]), backgroundColor: cats.map((c) => catColor(c[0])), borderColor: '#141c33', borderWidth: 2 }] },
+    data: { labels: cats.map((c) => c[0]), datasets: [{ data: cats.map((c) => c[1]), backgroundColor: cats.map((c) => catColor(c[0])), borderColor: getComputedStyle(document.documentElement).getPropertyValue('--panel').trim(), borderWidth: 2 }] },
     options: { maintainAspectRatio: false, cutout: '68%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.label}: ${eur(c.raw)} (${pct((c.raw / s.expense) * 100)})` } } } },
   });
   $('#catList').innerHTML = cats.length ? cats.map(([c, v]) => `<li><i style="background:${catColor(c)}"></i>${catIcon(c)} ${esc(c)}<span class="amt">${eur(v)}</span><span class="pct">${pct((v / s.expense) * 100)}</span></li>`).join('') : '<li class="empty">Nema rashoda u ovom mjesecu.</li>';
@@ -222,6 +233,7 @@ function renderDashboard() {
   // nadolazeće
   const today = new Date().toISOString().slice(0, 10);
   const up = data.plans.filter((p) => p.due >= today).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 5);
+  if (FX) FX.dashboard(s, cov);
   $('#upcoming').innerHTML = up.length ? up.map((p) => `<div class="up-item"><span>${esc(p.name)}<br><small class="muted">${fmtDate(p.due)} · ušteđeno ${eur(p.saved || 0)}</small></span><b>${p.amount ? eur(p.amount) : '<span class="muted">upiši iznos</span>'}</b></div>`).join('') : '<div class="empty">Nema planiranih troškova.</div>';
 }
 
@@ -238,11 +250,17 @@ function fillFilterOptions() {
   const srcs = [...new Set(data.transactions.map((t) => t.source))].sort();
   fs.innerHTML = '<option value="">Svi izvori</option>' + srcs.map((s) => `<option>${esc(s)}</option>`).join('');
   fs.value = sv;
+  const ft = $('#fTag'), tv = ft.value;
+  const tags = [...new Set(data.transactions.flatMap((t) => t.tags || []))].sort();
+  ft.innerHTML = '<option value="">Sve oznake</option>' + tags.map((x) => `<option value="${esc(x)}">#${esc(x)}</option>`).join('');
+  ft.value = tv;
 }
 function renderTx() {
   fillFilterOptions();
-  const q = $('#fText').value.trim().toLowerCase(), scope = $('#fScope').value, type = $('#fType').value, cat = $('#fCat').value, src = $('#fSrc').value;
-  let list = data.transactions.filter((t) =>
+  const q = $('#fText').value.trim().toLowerCase(), scope = $('#fScope').value, type = $('#fType').value, cat = $('#fCat').value, src = $('#fSrc').value, tag = $('#fTag').value;
+  $('#dayChip').innerHTML = txDay ? `<span class="chip ok">Dan: ${fmtDate(txDay)} <a id="dayClear">✕</a></span>` : '';
+  if (txDay) $('#dayClear').onclick = () => { txDay = null; renderTx(); };
+  let list = data.transactions.filter((t) => (!txDay || t.date === txDay) && (!tag || (t.tags || []).includes(tag)) &&
     (scope === 'all' || t.date.startsWith(curMonth)) && (!q || t.desc.toLowerCase().includes(q) || (t.note || '').toLowerCase().includes(q)) &&
     (!cat || t.category === cat) && (!src || t.source === src) &&
     (!type || (type === 'tr' ? t.category === TRANSFER_CAT : t.category !== TRANSFER_CAT && (type === 'in' ? t.amount > 0 : t.amount < 0))));
@@ -253,7 +271,7 @@ function renderTx() {
   $('#txBody').innerHTML = list.slice(0, txLimit).map((t) => `
     <tr class="${t.category === TRANSFER_CAT ? 'tr-row' : ''}" data-id="${t.id}">
       <td>${fmtDate(t.date)}</td>
-      <td class="desc" title="${esc(t.desc)}">${esc(t.desc)}${t.receiptId ? `<span class="rcbadge" data-rc="${t.receiptId}">🧾 ${(t.split || []).length} kat.</span>` : ''}${t.note ? `<br><small class="muted">${esc(t.note)}</small>` : ''}</td>
+      <td class="desc" title="${esc(t.desc)}">${esc(t.desc)}${(t.tags || []).map((x) => `<span class="tag">#${esc(x)}</span>`).join('')}${t.awaitingCard ? '<span class="tag wait">čeka izvod</span>' : ''}${t.cashReceipt ? '<span class="tag">💶</span>' : ''}${t.receiptId ? `<span class="rcbadge" data-rc="${t.receiptId}">🧾 ${(t.split || []).length} kat.</span>` : ''}${t.note ? `<br><small class="muted">${esc(t.note)}</small>` : ''}</td>
       <td><span class="src">${esc(t.source)}</span></td>
       <td><select data-cat>${catOptions(t.category, t.amount)}</select></td>
       <td class="r ${t.amount > 0 ? 'pos' : 'neg'}">${t.amount > 0 ? '+' : ''}${eur2(t.amount)}</td>
@@ -262,7 +280,7 @@ function renderTx() {
   $('#txMore').innerHTML = list.length > txLimit ? `<button class="btn ghost sm" id="moreBtn">Prikaži još (${list.length - txLimit})</button>` : '';
   const mb = $('#moreBtn'); if (mb) mb.onclick = () => { txLimit += 300; renderTx(); };
 }
-['#fText', '#fScope', '#fType', '#fCat', '#fSrc'].forEach((s) => $(s).addEventListener('input', () => { txLimit = 150; renderTx(); }));
+['#fText', '#fScope', '#fType', '#fCat', '#fSrc', '#fTag'].forEach((s) => $(s).addEventListener('input', () => { txLimit = 150; renderTx(); }));
 $('#txBody').addEventListener('change', (e) => {
   const sel = e.target.closest('[data-cat]'); if (!sel) return;
   const t = data.transactions.find((x) => x.id === sel.closest('tr').dataset.id);
@@ -316,21 +334,28 @@ function openTxDialog(kind, t = null) {
     <label>Opis<input name="desc" required value="${t ? esc(t.desc) : ''}" placeholder="npr. Najam photo bootha – vjenčanje"></label>
     <label>Kategorija<select name="category" id="dlgCat">${catOptions(t ? t.category : kind === 'in' ? 'Plaća' : 'Ostalo', kind === 'in' ? 1 : -1)}</select></label>
     <label>Bilješka<input name="note" value="${t ? esc(t.note || '') : ''}"></label>
+    <label>Oznake<input name="tags" value="${t ? esc((t.tags || []).map((x) => '#' + x).join(' ')) : ''}" placeholder="npr. #amsterdam #karanac-kuca"></label>
+    ${!t ? `<label id="payWrap">Plaćeno<select name="pay"><option value="card">💳 Karticom – povezat će se s izvodom kartice</option><option value="cash">💶 Gotovinom – oduzima se od podignute gotovine</option><option value="other">Ostalo – ne povezuj (npr. trošak kojeg nema na izvodima)</option></select></label>` : ''}
     <div class="act"><button class="btn ghost" value="cancel" formnovalidate>Odustani</button><button class="btn">Spremi</button></div>`,
   (fd) => {
     const sign = fd.get('kind') === 'in' ? 1 : -1;
-    const rec = { date: fd.get('date'), amount: sign * Math.abs(parseFloat(fd.get('amount'))), desc: fd.get('desc').trim(), category: fd.get('category'), note: fd.get('note').trim() };
+    const rec = { date: fd.get('date'), amount: sign * Math.abs(parseFloat(fd.get('amount'))), desc: fd.get('desc').trim(), category: fd.get('category'), note: fd.get('note').trim(), tags: parseTags(fd.get('tags')) };
     if (t) Object.assign(t, rec, { manualCat: true });
-    else data.transactions.push({ id: uid(), source: 'Ručni unos', key: 'manual-' + uid(), ...rec, manualCat: true });
+    else {
+      const pay = sign < 0 ? fd.get('pay') : 'other';
+      data.transactions.push({ id: uid(), source: 'Ručni unos', key: 'manual-' + uid(), ...rec, manualCat: true, awaitingCard: pay === 'card', cashReceipt: pay === 'cash', createdAt: new Date().toISOString() });
+    }
     save(); render(); toast('Spremljeno.');
   });
   $$('#dlgForm input[name=kind]').forEach((r) => r.onchange = () => {
     const k = $('#dlgForm input[name=kind]:checked').value;
     $('#dlgCat').innerHTML = catOptions(k === 'in' ? 'Plaća' : 'Ostalo', k === 'in' ? 1 : -1);
+    const pw = $('#payWrap'); if (pw) pw.hidden = k === 'in';
   });
 }
+function parseTags(s) { return [...new Set(String(s || '').toLowerCase().split(/[\s,;]+/).map((x) => x.replace(/^#/, '').replace(/[^\p{L}\p{N}_-]/gu, '')).filter(Boolean))]; }
 $('#btnIncome').onclick = () => openTxDialog('in');
-$('#btnExpense').onclick = () => openTxDialog('out');
+
 
 // ---------- UVOZ ----------
 const drop = $('#drop');
@@ -364,7 +389,10 @@ async function importFiles(files) {
       row.innerHTML = `<span>⚠️ <b>${esc(f.name)}</b></span><span class="down">${esc(err.message)}</span>`;
     }
   }
-  const rl = relinkReceipts(); if (rl) toast(`${rl} skeniranih računa povezano s transakcijama s izvoda.`);
+  const rl = relinkReceipts();
+  const waiting = data.transactions.filter((t) => (t.source === 'Račun' || t.source === 'Ručni unos') && t.awaitingCard && statementCovers(data.receipts.find((r) => r.id === t.receiptId) || { date: t.date })).length;
+  const toReview = FX ? FX.reviewQueue().length : 0;
+  if (rl || waiting || toReview) toast(`${rl ? `${rl} računa i unosa povezano s plaćanjima s izvoda.` : ''}${waiting ? ` ${waiting} nije pronađeno na izvodu (drugi iznos?) – povežite ih ručno.` : ''}${toReview ? ` ${toReview} plaćanja bez računa čeka provjeru u odjeljku Računi.` : ''}`, 9000);
   save(); renderCoverage();
   const latest = data.transactions.reduce((a, t) => (t.date > a ? t.date : a), '');
   if (latest && !data.transactions.some((t) => t.date.startsWith(curMonth))) curMonth = ym(latest);
@@ -490,7 +518,7 @@ function renderInvest() {
   }).join('') : '<tr><td colspan="7" class="empty">Još nema ulaganja. Dodajte npr. trezorske zapise, zlato ili uplate u 3. stup.</td></tr>';
   const byType = {}; for (const i of inv) byType[i.type] = (byType[i.type] || 0) + (i.value ?? i.invested);
   const types = Object.keys(byType);
-  chart('chInv', { type: 'doughnut', data: { labels: types, datasets: [{ data: types.map((t) => byType[t]), backgroundColor: types.map((t) => INV_COLORS[INV_TYPES.indexOf(t)] || '#94a3b8'), borderColor: '#141c33', borderWidth: 2 }] },
+  chart('chInv', { type: 'doughnut', data: { labels: types, datasets: [{ data: types.map((t) => byType[t]), backgroundColor: types.map((t) => INV_COLORS[INV_TYPES.indexOf(t)] || '#94a3b8'), borderColor: getComputedStyle(document.documentElement).getPropertyValue('--panel').trim(), borderWidth: 2 }] },
     options: { maintainAspectRatio: false, cutout: '65%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: (c) => `${c.label}: ${eur(c.raw)}` } } } } });
   renderCalc();
   renderReports();
@@ -631,18 +659,55 @@ const SUB_COLORS = ['#ef4444', '#60a5fa', '#84cc16', '#f59e0b', '#a3a3a3', '#22d
 const subColor = (s) => SUB_COLORS[SUBS.indexOf(s) % SUB_COLORS.length] || '#64748b';
 const r2 = (v) => Math.round(v * 100) / 100;
 
-$('#receiptIn').onchange = async (e) => {
-  const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
+let preferTxId = null;
+$('#receiptIn').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) startReceipt(f); };
+$('#receiptPick').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) startReceipt(f); };
+function chooseReceipt(txId = null) {
+  preferTxId = txId;
+  openDialog(`<h3>Dodaj račun</h3>
+    <p class="muted small">Papirnati račun uslikajte. Račun iz aplikacije trgovine (npr. Lidl Plus, Kaufland Card) spremite kao snimku zaslona ili PDF i odaberite ga ovdje.</p>
+    <div class="pick-grid">
+      <button class="btn big" value="x" id="pkCam">📷<span>Uslikaj račun</span></button>
+      <button class="btn big ghost" value="x" id="pkPick">🖼️<span>Screenshot ili slika iz galerije</span></button>
+      <button class="btn big ghost" value="x" id="pkPdf">📄<span>PDF e-račun</span></button>
+    </div>
+    <div class="act"><button class="btn ghost" value="cancel" formnovalidate>Odustani</button></div>`, () => false);
+  $('#dlgForm').onsubmit = (e) => { e.preventDefault(); if (e.submitter && e.submitter.value === 'cancel') { preferTxId = null; $('#dlg').close(); } };
+  $('#pkCam').onclick = (e) => { e.preventDefault(); $('#dlg').close(); $('#receiptIn').click(); };
+  $('#pkPick').onclick = (e) => { e.preventDefault(); $('#dlg').close(); $('#receiptPick').accept = 'image/*'; $('#receiptPick').click(); };
+  $('#pkPdf').onclick = (e) => { e.preventDefault(); $('#dlg').close(); $('#receiptPick').accept = 'application/pdf,.pdf'; $('#receiptPick').click(); };
+}
+$('#btnReceipt').onclick = () => chooseReceipt();
+
+async function pdfReceipt(f) {
+  const buf = new Uint8Array(await f.arrayBuffer());
+  const lines = await pdfLines(pdfjs, buf.slice());
+  const doc = await pdfjs.getDocument({ data: buf }).promise;
+  const page = await doc.getPage(1);
+  const vp = page.getViewport({ scale: 1.5 });
+  const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+  await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+  const preview = c.toDataURL('image/jpeg', 0.8);
+  const t = document.createElement('canvas'); const ts = 160 / Math.max(c.width, c.height);
+  t.width = Math.round(c.width * ts); t.height = Math.round(c.height * ts); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
+  const r = parseReceiptText(lines.join('\n'), data.itemRules || {});
+  r.ocrText = lines.join('\n');
+  return { r, img: { preview, thumb: t.toDataURL('image/jpeg', 0.6) } };
+}
+
+async function startReceipt(f) {
+  const isPdf = /\.pdf$/i.test(f.name || '') || f.type === 'application/pdf';
   const cc = getClaudeCfg();
-  const useClaude = !!(cc && cc.key && cc.mode === 'claude');
+  const useClaude = !isPdf && !!(cc && cc.key && cc.mode === 'claude');
   const dlg = $('#dlg'); dlg.classList.add('wide');
   $('#dlgForm').innerHTML = `<h3>Čitam račun…</h3><div class="spinner"></div><p class="muted" style="text-align:center" id="ocrProg">${useClaude ? 'Claude čita stavke, obično 5–15 sekundi.' : 'Čitam na ovom uređaju, besplatno. Prvi put se učitava hrvatski rječnik (~2 MB).'}</p>`;
   dlg.showModal();
   try {
-    const img = await prepareImage(f);
-    let r;
-    if (useClaude) {
+    let img, r;
+    if (isPdf) ({ r, img } = await pdfReceipt(f));
+    else img = await prepareImage(f);
+    if (isPdf) { /* tekst je već u PDF-u */ }
+    else if (useClaude) {
       r = await readReceipt(img.base64);
       r.items = (r.items || []).map((i) => ({ raw: i.raw, name: i.name, quantity: i.quantity, amount: i.amount, sub: i.subcategory }));
       r.discount = r.discount_total || 0;
@@ -658,7 +723,7 @@ $('#receiptIn').onchange = async (e) => {
       id: uid(), date: /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : new Date().toISOString().slice(0, 10), time: r.time || '', store: r.store || 'Nepoznato',
       address: r.store_address || '', total: r2(r.total || 0), payment: r.payment, discount: r2(r.discount || 0), notes: r.notes || '',
       items: (r.items || []).map((i) => ({ raw: i.raw, name: i.name, quantity: i.quantity, amount: r2(i.amount), sub: SUBS.includes(i.sub) ? i.sub : 'Ostalo' })),
-      thumb: img.thumb, method: useClaude ? (cc.model || 'claude-haiku-5-5') : 'ocr', createdAt: new Date().toISOString(),
+      thumb: img.thumb, method: isPdf ? 'pdf' : useClaude ? (cc.model || 'claude-haiku-5-5') : 'ocr', createdAt: new Date().toISOString(),
     };
     openReceiptEditor(rec, img.preview, r.ocrText);
   } catch (err) {
@@ -666,15 +731,34 @@ $('#receiptIn').onchange = async (e) => {
     $('#dlgForm').innerHTML = `<h3>Čitanje nije uspjelo</h3><p class="down">${esc(err.message)}</p><div class="act"><button class="btn" value="cancel">Zatvori</button></div>`;
     $('#dlgForm').onsubmit = () => dlg.classList.remove('wide');
   }
-};
+}
 
+// Točno podudaranje: isti iznos (±0,05 €) i datum od dan prije do 5 dana nakon računa (kartica se knjiži s odgodom).
 function matchCandidates(rec) {
   const d0 = new Date(rec.date);
   return data.transactions.filter((t) => {
-    if (t.amount >= 0 || t.category === TRANSFER_CAT || (t.receiptId && t.receiptId !== rec.id)) return false;
+    if (t.amount >= 0 || t.category === TRANSFER_CAT || t.source === 'Račun' || t.source === 'Ručni unos' || (t.receiptId && t.receiptId !== rec.id)) return false;
     const days = (new Date(t.date) - d0) / 864e5;
     return days >= -1 && days <= 5 && Math.abs(Math.abs(t.amount) - rec.total) <= 0.05;
   }).sort((a, b) => Math.abs(new Date(a.date) - d0) - Math.abs(new Date(b.date) - d0));
+}
+// Približno podudaranje za ručni odabir (napojnica, plaćanje u stranoj valuti, djelomično plaćanje):
+// isti datumski raspon i ili ista trgovina u opisu ili iznos unutar 15 %.
+const normTxt = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function looseCandidates(rec) {
+  const d0 = new Date(rec.date), store = normTxt(rec.store).split(/[\s.,-]+/).find((w) => w.length >= 3) || '#';
+  const exact = new Set(matchCandidates(rec).map((t) => t.id));
+  return data.transactions.filter((t) => {
+    if (exact.has(t.id) || t.amount >= 0 || t.category === TRANSFER_CAT || t.source === 'Račun' || t.source === 'Ručni unos' || (t.receiptId && t.receiptId !== rec.id)) return false;
+    const days = (new Date(t.date) - d0) / 864e5;
+    if (days < -1 || days > 5) return false;
+    return normTxt(t.desc).includes(store) || Math.abs(Math.abs(t.amount) - rec.total) <= rec.total * 0.15;
+  }).sort((a, b) => Math.abs(Math.abs(a.amount) - rec.total) - Math.abs(Math.abs(b.amount) - rec.total)).slice(0, 8);
+}
+// Je li izvod za razdoblje računa već učitan, a plaćanje nije pronađeno?
+function statementCovers(rec) {
+  const lim = new Date(new Date(rec.date).getTime() + 5 * 864e5).toISOString().slice(0, 10);
+  return data.transactions.some((t) => (t.source === 'Kreditna kartica' || t.source === 'Tekući račun') && t.date >= lim);
 }
 
 function buildSplit(rec, txAmount) {
@@ -701,10 +785,16 @@ function openReceiptEditor(rec, preview, ocrText = '') {
   const existing = data.receipts.some((x) => x.id === rec.id);
   const linked = data.transactions.find((t) => t.receiptId === rec.id);
   const cands = matchCandidates(rec);
+  const loose = looseCandidates(rec);
+  const pref = preferTxId && !linked ? data.transactions.find((t) => t.id === preferTxId) : null;
+  preferTxId = null;
+  if (pref) { [cands, loose].forEach((l) => { const i = l.findIndex((t) => t.id === pref.id); if (i >= 0) l.splice(i, 1); }); }
   const opts = [
+    ...(pref ? [`<option value="${pref.id}" selected>${fmtDate(pref.date)} · ${esc(pref.source)} · ${esc(pref.desc.slice(0, 40))} · ${eur2(pref.amount)}</option>`] : []),
     ...cands.map((t) => `<option value="${t.id}" ${linked && linked.id === t.id ? 'selected' : ''}>${fmtDate(t.date)} · ${esc(t.source)} · ${esc(t.desc.slice(0, 40))} · ${eur2(t.amount)}</option>`),
+    ...loose.map((t) => `<option value="${t.id}" ${linked && linked.id === t.id ? 'selected' : ''}>≈ ${fmtDate(t.date)} · ${esc(t.source)} · ${esc(t.desc.slice(0, 40))} · ${eur2(t.amount)} (drugi iznos)</option>`),
     `<option value="new-card" ${(!linked && !cands.length && rec.payment !== 'gotovina') || (linked && linked.source === 'Račun' && !linked.cashReceipt) ? 'selected' : ''}>Novi trošak – kartica/račun (izvod još nije učitan)</option>`,
-    `<option value="new-cash" ${(!linked && !cands.length && rec.payment === 'gotovina') || (linked && linked.cashReceipt) ? 'selected' : ''}>Novi trošak – plaćeno gotovinom</option>`,
+    `<option value="new-cash" ${(!pref && !linked && rec.payment === 'gotovina') || (linked && linked.cashReceipt) ? 'selected' : ''}>Novi trošak – plaćeno gotovinom</option>`,
   ].join('');
   $('#dlgForm').innerHTML = `
     <h3>${esc(rec.store)} <span class="muted">· ${fmtDate(rec.date)} ${esc(rec.time)}</span></h3>
@@ -722,7 +812,8 @@ function openReceiptEditor(rec, preview, ocrText = '') {
         ${rec.notes ? `<p class="muted small">Napomena: ${esc(rec.notes)}</p>` : ''}
         ${rec.method === 'ocr' && !existing ? `<p class="muted small">Besplatno čitanje na uređaju: provjerite nazive, iznose i vrste. Vrste koje ispravite aplikacija zapamti za sljedeće račune.</p>` : ''}
         ${ocrText ? `<details class="small muted"><summary>Prepoznati tekst</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(ocrText)}</pre></details>` : ''}
-        <label style="margin-top:8px">Poveži s plaćanjem<select name="link">${opts}</select></label>
+        <p class="small" style="margin:8px 0 0">Način plaćanja prepoznat s računa: <b>${rec.payment === 'gotovina' ? '💶 gotovina' : rec.payment === 'kartica' ? '💳 kartica' : 'nije prepoznat'}</b></p>
+        <label style="margin-top:6px">Poveži s plaćanjem<select name="link">${opts}</select></label>
       </div>
     </div>
     <div class="act">${existing ? '<button class="btn danger ghost" value="delete" formnovalidate>Obriši račun</button>' : ''}<button class="btn ghost" value="cancel" formnovalidate>Odustani</button><button class="btn">Spremi račun</button></div>`;
@@ -788,6 +879,15 @@ function relinkReceipts() {
     c.receiptId = rec.id; c.split = buildSplit(rec, c.amount); if (c.split) c.category = c.split[0].category;
     rec.txId = c.id; data.transactions = data.transactions.filter((x) => x !== t); n++;
   }
+  // Ručni / brzi unosi plaćeni karticom: kategorija, bilješka i oznake prelaze na plaćanje s izvoda.
+  for (const t of data.transactions.filter((x) => x.source === 'Ručni unos' && x.awaitingCard && x.amount < 0)) {
+    const c = matchCandidates({ id: '__m', date: t.date, total: -t.amount }).find((x) => !x.receiptId && !x.fromManual);
+    if (!c) continue;
+    c.category = t.category; c.manualCat = true; c.fromManual = true;
+    if (t.note || t.desc) c.note = [t.desc, t.note].filter(Boolean).join(' – ');
+    if (t.tags && t.tags.length) c.tags = [...new Set([...(c.tags || []), ...t.tags])];
+    data.transactions = data.transactions.filter((x) => x !== t); n++;
+  }
   return n;
 }
 
@@ -814,7 +914,7 @@ function renderReceipts() {
   $('#rcCount').textContent = recs.length ? `${recs.length} ukupno` : '';
   $('#rcList').innerHTML = recs.length ? recs.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60).map((r) => {
     const t = data.transactions.find((x) => x.receiptId === r.id);
-    const st = !t ? '<span class="chip warn">nije povezan</span>' : t.source === 'Račun' ? `<span class="chip ${t.cashReceipt ? 'ok' : 'warn'}">${t.cashReceipt ? 'gotovina' : 'čeka izvod kartice'}</span>` : '<span class="chip ok">povezan s izvodom</span>';
+    const st = !t ? '<span class="chip warn">nije povezan</span>' : t.source === 'Račun' ? (t.cashReceipt ? '<span class="chip ok">gotovina</span>' : statementCovers(r) ? '<span class="chip warn">plaćanje nije pronađeno – otvori i poveži</span>' : '<span class="chip warn">čeka izvod kartice</span>') : '<span class="chip ok">povezan s izvodom</span>';
     const cats = [...new Set(r.items.map((i) => i.sub))].slice(0, 3).map((s) => `<span class="chip">${esc(s)}</span>`).join('');
     return `<div class="rc" data-rid="${r.id}"><img src="${r.thumb}" alt=""><div class="i"><b>${esc(r.store)}</b> · ${eur2(r.total)}<br><span class="muted">${fmtDate(r.date)} · ${r.items.length} stavki</span><div class="chips">${st}${cats}</div></div></div>`;
   }).join('') : '<div class="empty">Još nema skeniranih računa. Pritisnite 📷 Račun.</div>';
@@ -908,6 +1008,15 @@ $('#btnAsk').onclick = () => {
     catch { $('#askText').select(); document.execCommand('copy'); toast('Kopirano.'); }
   };
 };
+// ---------- sučelje za dodatne mogućnosti ----------
+FX = installFeatures({
+  get data() { return data; }, save, render, go, toast, openDialog, monthStats, coverageMonths, effective, lastMonths, monthTx,
+  get curMonth() { return curMonth; }, setMonth: (m) => { curMonth = m; }, setTxDay: (d) => { txDay = d; },
+  chart, charts, tickEur, eur, eur2, pct, esc, uid, ym, addMonths, mLabel, mShort, fmtDate, catOptions, parseTags,
+  merchantOf, $, $$, r2, chooseReceipt, startReceipt, applyChartTheme, renderTx, catColor, catIcon,
+  EXPENSE_CATS, INCOME_CATS, TRANSFER_CAT, COVER_LABEL,
+});
+
 // ---------- start ----------
 $('#dlg').addEventListener('close', () => $('#dlg').classList.remove('wide'));
 (async function init() {
@@ -926,5 +1035,6 @@ $('#dlg').addEventListener('close', () => $('#dlg').classList.remove('wide'));
   if (data.transactions.length && !data.transactions.some((t) => t.date.startsWith(curMonth))) {
     curMonth = ym(data.transactions.reduce((a, t) => (t.date > a ? t.date : a), ''));
   }
-  go('pregled');
+  FX.init();
+  go(FX.startView());
 })();
