@@ -1,5 +1,5 @@
 {
-  "version": "1.9.1",
+  "version": "1.10.1",
   "date": "2026-12-06",
-  "changes": "Ispravak: kopija aplikacije više ne javlja grešku za datoteku .nojekyll."
+  "changes": "Minimal je glavni stil; nova ikona aplikacije u stilu Minimal."
 }

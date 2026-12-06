@@ -13,13 +13,14 @@ const KEEP_APP = 10;      // verzija aplikacije
 // Postavke s ovog uređaja koje idu u kopiju. Tajni ključevi (GitHub token, Claude API ključ) se NE spremaju.
 export function devicePrefs() {
   const out = {};
-  try { out.tema = localStorage.getItem('osobne-financije-tema') || 'auto'; } catch (e) {}
+  try { out.tema = localStorage.getItem('osobne-financije-tema') || 'auto'; out.stil = localStorage.getItem('osobne-financije-stil') || 'minimal'; } catch (e) {}
   try { const g = JSON.parse(localStorage.getItem('osobne-financije-github')); if (g) out.github = { owner: g.owner, repo: g.repo, path: g.path }; } catch (e) {}
   return out;
 }
 export function restorePrefs(p) {
   if (!p) return;
   if (p.tema) localStorage.setItem('osobne-financije-tema', p.tema);
+  if (p.stil) localStorage.setItem('osobne-financije-stil', p.stil);
 }
 
 export const backupSupported = () => typeof window.showDirectoryPicker === 'function';

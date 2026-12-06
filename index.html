@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Moje financije</title>
-<meta name="theme-color" content="#0b1020">
+<meta name="theme-color" content="#fafafa">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -15,12 +15,12 @@
 <link rel="stylesheet" href="styles.css">
 <script src="vendor/chart.umd.min.js"></script>
 <script src="vendor/chartjs-chart-sankey.min.js"></script>
-<script>try{const t=localStorage.getItem('osobne-financije-tema')||'auto';document.documentElement.dataset.theme=t==="auto"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t;}catch(e){}</script>
+<script>try{const st=localStorage.getItem('osobne-financije-stil')||'minimal';if(st!=='ponoc')document.documentElement.dataset.style=st;const t=localStorage.getItem('osobne-financije-tema')||'auto';document.documentElement.dataset.theme=t==="auto"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t;}catch(e){}</script>
 </head>
 <body>
 <div class="shell">
   <aside class="side">
-    <div class="brand"><span class="logo">€</span><div><b>Moje financije</b><small>osobni proračun</small></div></div>
+    <div class="brand"><span class="logo">👛</span><div><b>Moje financije</b><small>osobni proračun</small></div></div>
     <nav id="nav">
       <a data-view="danas"><span>☀️</span>Danas</a>
       <a data-view="pregled" class="active"><span>📊</span>Pregled</a>
@@ -250,6 +250,7 @@
         <div class="card">
           <h3>Izgled i navike</h3>
           <div class="form">
+            <div><span class="lbl">Stil izgleda</span><div class="style-pick" id="stylePick"></div></div>
             <label>Tema<select id="setTheme"><option value="auto">Automatski (prema mobitelu)</option><option value="light">Svijetla</option><option value="dark">Tamna</option></select></label>
             <label>Prag za provjeru plaćanja bez računa (€)<input type="number" id="setReviewMin" min="0" step="1"></label>
             <label>Cilj stope štednje (%)<input type="number" id="setSaveRate" min="0" max="80" step="1"></label>

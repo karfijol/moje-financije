@@ -82,3 +82,7 @@ U Postavkama → Sigurnosna kopija odaberite mapu (npr. `D:\Budget`). Aplikacija
 - pri svakoj novoj verziji mapu `aplikacija-vX.Y.Z` – cijelu aplikaciju, zadnjih 10 verzija.
 
 Pri pakiranju nove verzije pokrenuti generiranje `js/files.js` (popis datoteka aplikacije).
+
+## Stilovi i ikone
+Postavke → Izgled i navike → Stil izgleda: Ponoć, Minimal, Ocean, Pijesak, Grafit (svaki ima svijetlu i tamnu temu).
+Ikone: [Lucide](https://lucide.dev) (ISC), generira ih `make_icons.py` u `js/icons.js`. Fontovi: Inter, Manrope, Space Grotesk (SIL OFL), u `vendor/fonts`.

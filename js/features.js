@@ -330,7 +330,7 @@ export function installFeatures(A) {
     $('#yoySub').textContent = ps.count ? `ukupno ${eur(s.expense)} prema ${eur(ps.expense)}` : 'nema podataka za prošlu godinu';
     A.chart('chYoY', { type: 'bar', data: { labels: cats, datasets: [
       { label: A.mLabel(pm), data: cats.map((c) => r2(ps.byCat[c] || 0)), backgroundColor: 'rgba(142,155,189,.55)', borderRadius: 4 },
-      { label: A.mLabel(m), data: cats.map((c) => r2(s.byCat[c] || 0)), backgroundColor: '#7c9cff', borderRadius: 4 }] },
+      { label: A.mLabel(m), data: cats.map((c) => r2(s.byCat[c] || 0)), backgroundColor: cssVar('--accent2'), borderRadius: 4 }] },
       options: { indexAxis: 'y', maintainAspectRatio: false, scales: { x: { ticks: { callback: A.tickEur } }, y: { grid: { display: false } } }, plugins: { legend: { labels: { boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${eur(c.raw)}` } } } } });
 
     // kalendar potrošnje (17)
@@ -353,7 +353,7 @@ export function installFeatures(A) {
     for (const [c, v] of top) flows.push({ from: 'Prihodi', to: c, flow: r2(v) });
     if (rest > 0) flows.push({ from: 'Prihodi', to: 'Ostale kategorije', flow: r2(rest) });
     if (s.net > 0) flows.push({ from: 'Prihodi', to: 'Ostalo za štednju', flow: r2(s.net) });
-    const color = (k) => k === 'Prihodi' ? '#7c9cff' : k.startsWith('Ostalo za') ? '#10b981' : k.startsWith('Manjak') ? '#ef4444' : A.catColor(k);
+    const color = (k) => k === 'Prihodi' ? cssVar('--accent2') : k.startsWith('Ostalo za') ? '#10b981' : k.startsWith('Manjak') ? '#ef4444' : A.catColor(k);
     if (!flows.length) { if (A.charts.chSankey) A.charts.chSankey.destroy(); return; }
     A.chart('chSankey', { type: 'sankey', data: { datasets: [{ data: flows, colorFrom: (c) => color(c.dataset.data[c.dataIndex].from), colorTo: (c) => color(c.dataset.data[c.dataIndex].to), colorMode: 'gradient', borderWidth: 0, nodeWidth: 10, color: cssVar('--fg'), font: { size: 11 }, size: 'max' }] },
       options: { maintainAspectRatio: false, plugins: { tooltip: { callbacks: { label: (c) => { const d = c.dataset.data[c.dataIndex]; return `${d.from} → ${d.to}: ${eur(d.flow)}`; } } } } } });
@@ -423,7 +423,7 @@ export function installFeatures(A) {
     if (k) k.innerHTML = `<div class="l">Neto vrijednost</div><div class="v ${nw.net >= 0 ? 'up' : 'down'}">${eur(nw.net)}</div><div class="d">imovina ${eur(nw.assets)} − dugovi ${eur(nw.debts)}</div>`;
     $('#debts').innerHTML = D().debts.length ? D().debts.map((x) => `<div class="up-item" data-did="${x.id}"><span>${esc(x.name)}<br><small class="muted">${x.monthly ? `rata ${eur2(x.monthly)} · ` : ''}ažurirano ${x.updated ? fmtDate(x.updated) : '—'}</small></span><span><b>${eur(x.remaining)}</b> <button class="row-act" data-dedit>✎</button></span></div>`).join('') : '<div class="empty">Nema upisanih dugova.</div>';
     const hist = Object.entries(D().netHistory).sort((a, b) => a[0].localeCompare(b[0]));
-    A.chart('chNet', { type: 'line', data: { labels: hist.map((h) => mShort(h[0])), datasets: [{ label: 'Neto vrijednost', data: hist.map((h) => h[1]), borderColor: '#34d399', backgroundColor: 'rgba(52,211,153,.15)', fill: true, tension: 0, pointRadius: 4 }] },
+    A.chart('chNet', { type: 'line', data: { labels: hist.map((h) => mShort(h[0])), datasets: [{ label: 'Neto vrijednost', data: hist.map((h) => h[1]), borderColor: cssVar('--good'), backgroundColor: cssVar('--good') + '26', fill: true, tension: 0, pointRadius: 4 }] },
       options: { maintainAspectRatio: false, scales: { y: { ticks: { callback: A.tickEur } }, x: { grid: { display: false } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => eur(c.raw) } } } } });
   }
   function openDebtDialog(x = null) {
@@ -498,15 +498,42 @@ export function installFeatures(A) {
   function renderSettingsExtras() {
     const st = settings();
     $('#setTheme').value = localStorage.getItem('osobne-financije-tema') || 'auto';
+    renderStylePick();
     $('#setReviewMin').value = st.reviewMin; $('#setSaveRate').value = st.saveRate;
     if (st.reminderTime) $('#remTime2').value = st.reminderTime;
     $('#tplList').innerHTML = D().templates.map((t) => `<div class="rule"><span>${esc(t.name)} · ${t.amount ? eur2(t.amount) : 'bez iznosa'} · ${esc(t.category)} ${t.kind === 'in' ? '(prihod)' : t.pay === 'cash' ? '💶' : t.pay === 'card' ? '💳' : ''}</span><button class="row-act" data-tdel="${t.id}">🗑</button></div>`).join('') || '<div class="empty">Nema predložaka.</div>';
   }
+  // ---------- stilovi izgleda ----------
+  const STYLES = [
+    { id: 'minimal', name: 'Minimal (glavni)', sw: ['#fafafa', '#e4e4e7', '#18181b', '#10b981'] },
+    { id: 'ponoc', name: 'Ponoć', sw: ['#0b1020', '#141c33', '#7c9cff', '#f5b544'] },
+    { id: 'ocean', name: 'Ocean', sw: ['#03141b', '#0e303c', '#22d3ee', '#2dd4bf'] },
+    { id: 'pijesak', name: 'Pijesak', sw: ['#f6f1e9', '#fffcf7', '#c2410c', '#f97316'] },
+    { id: 'grafit', name: 'Grafit', sw: ['#0c0d10', '#1c1f26', '#d4ff3a', '#7dd3fc'] },
+  ];
+  const curStyle = () => localStorage.getItem('osobne-financije-stil') || 'minimal';
+  function updateFavicon() {
+    const l1 = cssVar('--logo1'), l2 = cssVar('--logo2'), on = cssVar('--onlogo');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${l1}"/><stop offset="1" stop-color="${l2}"/></linearGradient></defs><rect width="128" height="128" rx="30" fill="url(#g)"/><g transform="translate(32 32) scale(2.667)" fill="none" stroke="${on}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${A.ICON_PATHS.wallet}</g></svg>`;
+    const link = document.querySelector('link[rel=icon]'); if (link) link.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
+  function applyStyle(id) {
+    localStorage.setItem('osobne-financije-stil', id);
+    if (id === 'ponoc') delete document.documentElement.dataset.style; else document.documentElement.dataset.style = id;
+    const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = cssVar('--bg');
+    updateFavicon(); renderStylePick(); A.applyChartTheme(); A.render();
+  }
+  function renderStylePick() {
+    const el = $('#stylePick'); if (!el) return;
+    el.innerHTML = STYLES.map((s) => `<button type="button" class="${s.id === curStyle() ? 'on' : ''}" data-style="${s.id}"><span class="sw">${s.sw.map((c) => `<i style="background:${c}"></i>`).join('')}</span>${s.name}</button>`).join('');
+    el.querySelectorAll('button').forEach((b) => (b.onclick = () => applyStyle(b.dataset.style)));
+  }
+
   function applyTheme(v) {
     localStorage.setItem('osobne-financije-tema', v);
     document.documentElement.dataset.theme = v === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : v;
     const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = cssVar('--bg');
-    A.applyChartTheme(); A.render();
+    updateFavicon(); A.applyChartTheme(); A.render();
   }
 
   // ---------- događaji ----------
@@ -566,7 +593,7 @@ export function installFeatures(A) {
   }
 
   return {
-    init() { settings(); seedGoals(); wire(); handleLaunch(); },
+    init() { settings(); seedGoals(); wire(); handleLaunch(); updateFavicon(); },
     startView() { return matchMedia('(max-width: 820px)').matches ? 'danas' : 'pregled'; },
     afterRender(view) {
       if (view === 'danas') renderToday();

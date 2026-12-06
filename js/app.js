@@ -5,6 +5,8 @@ import { detectPbz, parsePbzAccount, parsePbzCard, parseCsv } from './parse.js';
 import { EXPENSE_CATS, INCOME_CATS, TRANSFER_CAT, ALL_CATS, catColor, catIcon, categorize, merchantOf } from './categories.js';
 import { ocrReceipt, itemKeyNorm, parseReceiptText } from './ocr.js';
 import { installFeatures } from './features.js';
+import { ICON_PATHS, watchIcons } from './icons.js';
+watchIcons();
 import { backupSupported, chooseFolder, disableBackup, writeBackup as writeBackupRaw, backupMeta, backedUpToday, hasFolder, restorePrefs, BACKUP_SUBFOLDER, BACKUP_KEEP } from './backup.js';
 import { APP_FILES } from './files.js';
 const writeBackup = (d, o = {}) => writeBackupRaw(d, { ...o, version: APP_VERSION, files: APP_FILES });
@@ -132,6 +134,7 @@ function render() {
 }
 
 // ---------- Chart.js zajedničke postavke ----------
+const cv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function applyChartTheme() {
   const cs = getComputedStyle(document.documentElement);
   Chart.defaults.color = cs.getPropertyValue('--muted').trim() || '#8e9bbd';
@@ -140,9 +143,10 @@ function applyChartTheme() {
   Chart.defaults.plugins.tooltip.borderColor = cs.getPropertyValue('--line').trim() || '#26304f';
   Chart.defaults.plugins.tooltip.titleColor = cs.getPropertyValue('--fg').trim() || '#fff';
   Chart.defaults.plugins.tooltip.bodyColor = cs.getPropertyValue('--fg').trim() || '#fff';
+  Chart.defaults.font.family = cs.getPropertyValue('--font').trim() || Chart.defaults.font.family;
 }
 applyChartTheme();
-Chart.defaults.font.family = getComputedStyle(document.documentElement).fontFamily;
+Chart.defaults.font.family = cv('--font') || getComputedStyle(document.documentElement).fontFamily;
 Chart.defaults.plugins.tooltip.borderWidth = 1;
 Chart.defaults.plugins.tooltip.padding = 10;
 Chart.defaults.animation.duration = 450;
@@ -197,9 +201,9 @@ function renderDashboard() {
     data: {
       labels: ms.map(mShort),
       datasets: [
-        { type: 'bar', label: 'Prihodi', data: st.map((x) => x.income), backgroundColor: 'rgba(52,211,153,.75)', borderRadius: 6, order: 2 },
-        { type: 'bar', label: 'Rashodi', data: st.map((x) => x.expense), backgroundColor: 'rgba(248,113,113,.75)', borderRadius: 6, order: 2 },
-        { type: 'line', label: 'Saldo', data: st.map((x) => x.net), borderColor: '#f5b544', backgroundColor: '#f5b544', tension: 0, pointRadius: 3, order: 1 },
+        { type: 'bar', label: 'Prihodi', data: st.map((x) => x.income), backgroundColor: cv('--good') + 'c0', borderRadius: 6, order: 2 },
+        { type: 'bar', label: 'Rashodi', data: st.map((x) => x.expense), backgroundColor: cv('--bad') + 'c0', borderRadius: 6, order: 2 },
+        { type: 'line', label: 'Saldo', data: st.map((x) => x.net), borderColor: cv('--accent'), backgroundColor: cv('--accent'), tension: 0, pointRadius: 3, order: 1 },
       ],
     },
     options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { ticks: { callback: tickEur } }, x: { grid: { display: false } } },
@@ -563,7 +567,7 @@ function renderCalc() {
   const fv = val.at(-1), fp = paid.at(-1);
   $('#calcOut').innerHTML = `<div>Uplaćeno ukupno<b>${eur(fp)}</b></div><div>Procijenjena vrijednost<b>${eur(fv)}</b></div><div>Zarada od prinosa<b class="up">+${eur(fv - fp)}</b></div>`;
   chart('chCalc', { type: 'line', data: { labels, datasets: [
-    { label: 'Vrijednost ulaganja', data: val, borderColor: '#34d399', backgroundColor: 'rgba(52,211,153,.15)', fill: true, tension: 0, pointRadius: 0 },
+    { label: 'Vrijednost ulaganja', data: val, borderColor: cv('--good'), backgroundColor: cv('--good') + '26', fill: true, tension: 0, pointRadius: 0 },
     { label: 'Uplaćeno', data: paid, borderColor: '#7c9cff', borderDash: [5, 4], tension: 0, pointRadius: 0 } ] },
     options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { ticks: { callback: tickEur } }, x: { grid: { display: false } } },
       plugins: { legend: { labels: { boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${eur(c.raw)}` } } } } });
@@ -1026,7 +1030,7 @@ FX = installFeatures({
   get curMonth() { return curMonth; }, setMonth: (m) => { curMonth = m; }, setTxDay: (d) => { txDay = d; },
   chart, charts, tickEur, eur, eur2, pct, esc, uid, ym, addMonths, mLabel, mShort, fmtDate, catOptions, parseTags,
   merchantOf, $, $$, r2, chooseReceipt, startReceipt, applyChartTheme, renderTx, catColor, catIcon,
-  EXPENSE_CATS, INCOME_CATS, TRANSFER_CAT, COVER_LABEL,
+  EXPENSE_CATS, INCOME_CATS, TRANSFER_CAT, COVER_LABEL, ICON_PATHS,
 });
 
 // ---------- start ----------
