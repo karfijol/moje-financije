@@ -642,8 +642,13 @@ $('#ghSave').onclick = async () => {
   setGithubCfg(cfg); ghMsg('Povezujem…');
   try {
     const r = await pullGithub(cfg);
-    if (r.data && r.data.transactions && (!data.transactions.length || (r.data.updatedAt || '') > (data.updatedAt || ''))) { data = { ...emptyData(), ...r.data }; saveLocal(data); ghSha = r.sha; ghMsg(`Povezano. Preuzeto ${data.transactions.length} transakcija.`); }
-    else { ghSha = r.sha; await syncPush(); ghMsg('Povezano. Podaci su poslani u privatni repozitorij.'); }
+    if (r.data && r.data.transactions && (!data.transactions.length || (r.data.updatedAt || '') > (data.updatedAt || ''))) {
+      const added = data.transactions.length ? mergeInto(r.data, data) : 0;
+      data = { ...emptyData(), ...r.data }; saveLocal(data); ghSha = r.sha;
+      if (added) await syncPush(true);
+      ghMsg(`Povezano. Preuzeto ${data.transactions.length} transakcija${data.meters?.readings?.length ? ` i ${data.meters.readings.length} očitanja brojila` : ''}${added ? `; ${added} unosa s ovog uređaja je sačuvano` : ''}.`);
+    }
+    else { if (r.data) mergeMeters(r.data); saveLocal(data); ghSha = r.sha; await syncPush(); ghMsg('Povezano. Podaci su poslani u privatni repozitorij.'); }
     updateSyncState(); render();
   } catch (e) { ghMsg(esc(e.message), false); }
 };
@@ -653,6 +658,27 @@ $('#ghPull').onclick = async () => {
 };
 $('#ghPush').onclick = () => syncPush();
 $('#ghOff').onclick = () => { setGithubCfg(null); ghSha = null; updateSyncState(); renderSettings(); ghMsg('Odspojeno. Podaci ostaju na ovom uređaju.'); };
+// Spajanje: u `base` (GitHub) dodaje sve iz `extra` (uređaj) što u njemu ne postoji. Vraća broj dodanih unosa.
+function mergeInto(base, extra) {
+  let n = 0;
+  const keyOf = (x) => (x && typeof x === 'object' ? x.id || x.key || x.date || JSON.stringify(x) : String(x));
+  for (const [k, v] of Object.entries(extra)) {
+    if (Array.isArray(v)) {
+      base[k] ||= [];
+      const have = new Set(base[k].map(keyOf));
+      for (const it of v) if (!have.has(keyOf(it))) { base[k].push(it); n++; }
+    } else if (k === 'meters' && v) {
+      base.meters ||= {}; base.meters.readings ||= [];
+      const have = new Set(base.meters.readings.map((x) => x.date));
+      for (const it of v.readings || []) if (!have.has(it.date)) { base.meters.readings.push(it); n++; }
+      if (!base.meters.cfg && v.cfg) base.meters.cfg = v.cfg;
+      if (!base.meters.tariffs && v.tariffs) base.meters.tariffs = v.tariffs;
+    } else if (v && typeof v === 'object' && !Array.isArray(v) && base[k] && typeof base[k] === 'object') {
+      for (const [kk, vv] of Object.entries(v)) if (!(kk in base[k])) base[k][kk] = vv;
+    } else if (!(k in base)) base[k] = v;
+  }
+  return n;
+}
 // Očitanja brojila s GitHuba koja nisu na ovom uređaju dodaju se (ništa se ne prepisuje).
 function mergeMeters(remote) {
   const rm = remote.meters; if (!rm || !rm.readings?.length) return false;
@@ -1060,7 +1086,13 @@ $('#dlg').addEventListener('close', () => $('#dlg').classList.remove('wide'));
   if (cfg) {
     try {
       const r = await pullGithub(cfg); ghSha = r.sha;
-      if (r.data && ((r.data.updatedAt || '') > (data.updatedAt || '') || !data.transactions.length)) { data = { ...emptyData(), ...r.data }; saveLocal(data); }
+      if (r.data && !data.transactions.length) { data = { ...emptyData(), ...r.data }; saveLocal(data); }
+      else if (r.data && (r.data.updatedAt || '') > (data.updatedAt || '')) {
+        // GitHub je noviji: uzmi njegove podatke, ali zadrži sve što postoji samo na ovom uređaju (npr. ako sinkronizacija nije radila)
+        const added = mergeInto(r.data, data);
+        data = { ...emptyData(), ...r.data }; saveLocal(data);
+        if (added) { setTimeout(() => syncPush(true), 1500); toast(`Podaci s GitHuba preuzeti; ${added} unosa s ovog uređaja je sačuvano i poslano.`, 6000); }
+      }
       else if (r.data && mergeMeters(r.data)) { saveLocal(data); setTimeout(() => syncPush(true), 1500); }
       pullReports(cfg).then((rep) => { if (rep.length) { data.reports = rep; saveLocal(data); if (view === 'investicije') renderReports(); } }).catch(() => {});
     } catch (e) { $('#syncState').textContent = '⚠️ GitHub nedostupan – radim lokalno'; }

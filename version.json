@@ -1,5 +1,5 @@
 {
-  "version": "1.12.0",
+  "version": "1.12.1",
   "date": "2026-12-09",
-  "changes": "Brojila: upisuju se samo moja brojila; povijest očitanja iz Excela dodaje se automatski. Ispravak: sinkronizacija s GitHubom radi i kad je datoteka podataka veća od 1 MB."
+  "changes": "Sinkronizacija: kad su podaci na GitHubu noviji, unosi koji postoje samo na ovom uređaju se zadržavaju i šalju (ništa se ne gubi). Uključuje povijest brojila."
 }
