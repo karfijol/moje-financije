@@ -653,6 +653,18 @@ $('#ghPull').onclick = async () => {
 };
 $('#ghPush').onclick = () => syncPush();
 $('#ghOff').onclick = () => { setGithubCfg(null); ghSha = null; updateSyncState(); renderSettings(); ghMsg('Odspojeno. Podaci ostaju na ovom uređaju.'); };
+// Očitanja brojila s GitHuba koja nisu na ovom uređaju dodaju se (ništa se ne prepisuje).
+function mergeMeters(remote) {
+  const rm = remote.meters; if (!rm || !rm.readings?.length) return false;
+  data.meters ||= {}; data.meters.readings ||= [];
+  const have = new Set(data.meters.readings.map((x) => x.date));
+  const add = rm.readings.filter((x) => !have.has(x.date));
+  if (!data.meters.cfg && rm.cfg) data.meters.cfg = rm.cfg;
+  if (!data.meters.tariffs && rm.tariffs) data.meters.tariffs = rm.tariffs;
+  if (!add.length) return false;
+  data.meters.readings.push(...add);
+  return true;
+}
 async function syncPush(silent = false) {
   const cfg = getGithubCfg(); if (!cfg) return;
   try {
@@ -1048,7 +1060,8 @@ $('#dlg').addEventListener('close', () => $('#dlg').classList.remove('wide'));
   if (cfg) {
     try {
       const r = await pullGithub(cfg); ghSha = r.sha;
-      if (r.data && (r.data.updatedAt || '') > (data.updatedAt || '')) { data = { ...emptyData(), ...r.data }; saveLocal(data); }
+      if (r.data && ((r.data.updatedAt || '') > (data.updatedAt || '') || !data.transactions.length)) { data = { ...emptyData(), ...r.data }; saveLocal(data); }
+      else if (r.data && mergeMeters(r.data)) { saveLocal(data); setTimeout(() => syncPush(true), 1500); }
       pullReports(cfg).then((rep) => { if (rep.length) { data.reports = rep; saveLocal(data); if (view === 'investicije') renderReports(); } }).catch(() => {});
     } catch (e) { $('#syncState').textContent = '⚠️ GitHub nedostupan – radim lokalno'; }
   }

@@ -460,3 +460,5 @@ html[data-style=grafit] .month-pick h1, html[data-style=grafit] .kpi b{letter-sp
 .neg{color:var(--bad)} .pos{color:var(--good)}
 #dlg.wide{max-width:min(900px,96vw)}
 @media (max-width:760px){.mt-thead{display:none}.mt-trow{grid-template-columns:1fr 1fr;padding-bottom:8px;border-bottom:1px solid var(--line)}.mt-trow input:first-child{grid-column:1/-1}.chart-box.tall{height:260px}}
+
+.mt-grid.one{grid-template-columns:1fr}

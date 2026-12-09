@@ -1,5 +1,5 @@
 // Verzija aplikacije. Kod svake nove verzije promijeniti OVDJE i u version.json (isti broj).
-export const APP_VERSION = '1.11.1';
+export const APP_VERSION = '1.12.0';
 export const APP_DATE = '2026-12-09';
 
 const fmtDate = (d) => { const [y, m, dd] = (d || '').split('-'); return y ? `${+dd}. ${+m}. ${y}.` : ''; };

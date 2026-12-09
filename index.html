@@ -222,7 +222,7 @@
       <div class="kpis" id="mtKpis"></div>
       <div class="card mt-empty" id="mtEmpty" hidden>
         <h3>Još nema očitanja</h3>
-        <p class="muted">Upišite prvo očitanje glavnih i svojih brojila ili uvezite dosadašnju povijest iz datoteke <code>brojila-povijest.json</code> (nalazi se u mapi D:\Budget).</p>
+        <p class="muted">Upišite prvo očitanje svojih brojila ili uvezite dosadašnju povijest iz datoteke <code>brojila-povijest.json</code> (nalazi se u mapi D:\Budget).</p>
         <div class="row-btns"><button class="btn" id="mtEmptyAdd">＋ Prvo očitanje</button><label class="btn ghost">⬆️ Uvezi povijest<input type="file" id="mtEmptyImp" accept=".json,application/json" hidden></label></div>
       </div>
       <div id="mtCharts">
@@ -238,7 +238,7 @@
       <div class="card" id="mtBill"></div>
       <div class="card" id="mtYear"><div class="card-h"><h3>Godišnji pregled (moja potrošnja)</h3></div><div class="table-wrap"><table class="mt-tbl"><thead><tr><th>Godina</th><th class="r">Struja</th><th class="r">Voda</th><th class="r">Plin</th><th class="r">Moj trošak</th></tr></thead><tbody id="mtYearBody"></tbody></table></div></div>
       <div class="card"><div class="card-h"><h3>Očitanja</h3><span class="muted small" id="mtReadSub"></span></div>
-        <div class="table-wrap mt-read"><table class="mt-tbl"><thead><tr><th>Datum</th><th class="r">Glavno<br>struja</th><th class="r">Moje<br>struja</th><th class="r">Glavno<br>voda</th><th class="r">Moje<br>voda</th><th class="r">Glavno<br>plin</th><th class="r">Moje<br>plin</th><th></th></tr></thead><tbody id="mtReadBody"></tbody></table></div></div>
+        <div class="table-wrap mt-read"><table class="mt-tbl"><thead id="mtReadHead"></thead><tbody id="mtReadBody"></tbody></table></div></div>
       <div class="grid g-2-1">
         <div class="card" id="mtTariff"></div>
         <div class="card" id="mtCfg"></div>

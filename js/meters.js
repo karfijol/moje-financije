@@ -145,7 +145,7 @@ export function installMeters(A) {
         let q, whose, part;
         if (c.u === 'mj') { q = months; whose = 'kuća'; part = c.s === 'pola' ? sh : 1; }
         else if (c.s === 'moje') { q = qty[u].mine[c.u]; whose = 'moje'; part = 1; }
-        else { q = qty[u].house[c.u]; whose = 'kuća'; part = sh; if (q === null || q === undefined) { q = qty[u].mine[c.u]; whose = 'moje*'; part = 1; } }
+        else { q = qty[u].house[c.u]; whose = 'kuća'; part = sh; if (q === null || q === undefined) { q = qty[u].mine[c.u]; whose = 'moje'; part = 1; } }
         if (q === null || q === undefined) continue;
         let price = c.p;
         if (u === 'el' && c.energy && x.elOver > 0) price = c.p * (1 + (t.elSurcharge || 35) / 100 * x.elOver);
@@ -232,9 +232,9 @@ export function installMeters(A) {
       const L = p.lines[u], U = UTIL[u];
       if (!L.length) continue;
       const qU = (l) => (l.unit === 'mj' ? 'mj.' : l.unit === 'VT' || l.unit === 'NT' ? `kWh ${l.unit}` : l.unit === 'm3' ? 'm³' : 'kWh');
-      html += `<div class="mt-bill"><div class="mt-bh"><b>${U.icon} ${U.name}</b><span class="muted small">moje: ${p.mine[u] === null ? '—' : num(p.mine[u], 2) + ' ' + U.unit}${p.house[u] !== null ? ` · kuća: ${num(p.house[u], 2)} ${U.unit}` : ' · glavno brojilo nije upisano'}${u === 'el' ? ` · ${M().cfg.vtShare} % VT / ${100 - M().cfg.vtShare} % NT${p.elOver > 0 ? ` · ${num(p.elOver * 100, 0)} % iznad praga 3.000 kWh (+35 %)` : ''}` : ''}</span><b class="r">${eur2(p.cost[u])}</b></div>
+      html += `<div class="mt-bill"><div class="mt-bh"><b>${U.icon} ${U.name}</b><span class="muted small">moje: ${p.mine[u] === null ? '—' : num(p.mine[u], 2) + ' ' + U.unit}${p.house[u] !== null ? ` · kuća: ${num(p.house[u], 2)} ${U.unit}` : ''}${u === 'el' ? ` · ${M().cfg.vtShare} % VT / ${100 - M().cfg.vtShare} % NT${p.elOver > 0 ? ` · ${num(p.elOver * 100, 0)} % iznad praga 3.000 kWh (+35 %)` : ''}` : ''}</span><b class="r">${eur2(p.cost[u])}</b></div>
         <div class="table-wrap"><table class="mt-tbl"><thead><tr><th>Stavka</th><th class="r">Količina</th><th class="r">Cijena</th><th class="r">PDV</th><th class="r">Ukupno</th><th class="r">Moj dio</th></tr></thead><tbody>
-        ${L.map((l) => `<tr><td>${esc(l.n)}<div class="muted small">${l.whose === 'moje' ? 'po mojoj potrošnji' : l.whose === 'moje*' ? 'po mojoj potrošnji (nema glavnog brojila)' : l.part === 1 ? 'cijeli iznos' : `dijeli se – moj dio ${sh} %`}</div></td><td class="r">${num(l.q, 2)} ${qU(l)}</td><td class="r">${l.price.toFixed(4).replace('.', ',')}</td><td class="r">${l.vat} %</td><td class="r">${eur2(l.gross)}</td><td class="r"><b>${eur2(l.my)}</b></td></tr>`).join('')}
+        ${L.map((l) => `<tr><td>${esc(l.n)}<div class="muted small">${l.whose === 'moje' ? 'po mojoj potrošnji' : l.part === 1 ? 'cijeli iznos' : `fiksni iznos kuće – moj dio ${sh} %`}</div></td><td class="r">${num(l.q, 2)} ${qU(l)}</td><td class="r">${l.price.toFixed(4).replace('.', ',')}</td><td class="r">${l.vat} %</td><td class="r">${eur2(l.gross)}</td><td class="r"><b>${eur2(l.my)}</b></td></tr>`).join('')}
         </tbody></table></div></div>`;
     }
     if (p.cost) html += `<div class="mt-total"><span>Ukupno moj dio za razdoblje</span><b>${eur2(p.cost.total)}</b></div>`;
@@ -290,14 +290,16 @@ export function installMeters(A) {
   function renderReadings(r) {
     const rows = [...r].reverse().slice(0, 400);
     const v = (x, side, k) => { const val = x[side]?.[k]; const rs = x.reset?.[`${side}.${k}`]; return val === null || val === undefined ? '<span class="muted">—</span>' : num(val, 3) + (rs !== undefined ? ' <span class="pill sm" title="Novo brojilo, početno stanje ' + num(rs, 3) + '">novo</span>' : ''); };
-    $('#mtReadBody').innerHTML = rows.map((x) => `<tr data-rid="${x.id}"><td>${fmtDate(x.date)}</td><td class="r">${x.main?.el === undefined && x.main?.elVT !== undefined ? num(x.main.elVT + (x.main.elNT || 0), 3) : v(x, 'main', 'el')}</td><td class="r"><b>${v(x, 'mine', 'el')}</b></td><td class="r">${v(x, 'main', 'w')}</td><td class="r"><b>${v(x, 'mine', 'w')}</b></td><td class="r">${v(x, 'main', 'g')}</td><td class="r"><b>${v(x, 'mine', 'g')}</b></td><td class="r nowrap"><button class="icon-btn sm" data-redit title="Uredi">✎</button><button class="icon-btn sm" data-rdel title="Obriši">🗑</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">Još nema očitanja.</td></tr>';
+    const hasMain = r.some((x) => x.main && Object.keys(x.main).length);
+    $('#mtReadHead').innerHTML = `<tr><th>Datum</th>${hasMain ? '<th class="r">Glavno<br>struja</th>' : ''}<th class="r">Struja<br>kWh</th>${hasMain ? '<th class="r">Glavno<br>voda</th>' : ''}<th class="r">Voda<br>m³</th>${hasMain ? '<th class="r">Glavno<br>plin</th>' : ''}<th class="r">Plin<br>m³</th><th>Napomena</th><th></th></tr>`;
+    $('#mtReadBody').innerHTML = rows.map((x) => `<tr data-rid="${x.id}"><td>${fmtDate(x.date)}</td>${hasMain ? `<td class="r">${x.main?.el === undefined && x.main?.elVT !== undefined ? num(x.main.elVT + (x.main.elNT || 0), 3) : v(x, 'main', 'el')}</td>` : ''}<td class="r"><b>${v(x, 'mine', 'el')}</b></td>${hasMain ? `<td class="r">${v(x, 'main', 'w')}</td>` : ''}<td class="r"><b>${v(x, 'mine', 'w')}</b></td>${hasMain ? `<td class="r">${v(x, 'main', 'g')}</td>` : ''}<td class="r"><b>${v(x, 'mine', 'g')}</b></td><td class="muted small">${esc(x.note || '')}</td><td class="r nowrap"><button class="icon-btn sm" data-redit title="Uredi">✎</button><button class="icon-btn sm" data-rdel title="Obriši">🗑</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Još nema očitanja.</td></tr>';
     $('#mtReadSub').textContent = r.length ? `${r.length} očitanja · ${fmtDate(r[0].date)} – ${fmtDate(r.at(-1).date)}` : '';
   }
 
   function renderTariff() {
     const ts = [...M().tariffs].sort((a, b) => b.from.localeCompare(a.from)), t = ts[0];
     const sh = M().cfg.share;
-    const sec = (u, title) => `<div class="mt-tg"><b>${UTIL[u].icon} ${title}</b>${t[u].map((c) => `<div class="mt-tr"><span>${esc(c.n)} <span class="muted small">· ${c.s === 'moje' ? 'moja potrošnja' : `dijeli se ${sh} %`}</span></span><span class="r nowrap">${String(c.p).replace('.', ',')} €/${c.u === 'mj' ? 'mj.' : c.u === 'm3' ? 'm³' : c.u === 'VT' || c.u === 'NT' ? 'kWh' : 'kWh'} <span class="muted small">+${c.v} % PDV</span></span></div>`).join('')}</div>`;
+    const sec = (u, title) => `<div class="mt-tg"><b>${UTIL[u].icon} ${title}</b>${t[u].map((c) => `<div class="mt-tr"><span>${esc(c.n)} <span class="muted small">· ${c.u === 'mj' && c.s === 'pola' ? `fiksno, moj dio ${sh} %` : 'po mojoj potrošnji'}</span></span><span class="r nowrap">${String(c.p).replace('.', ',')} €/${c.u === 'mj' ? 'mj.' : c.u === 'm3' ? 'm³' : c.u === 'VT' || c.u === 'NT' ? 'kWh' : 'kWh'} <span class="muted small">+${c.v} % PDV</span></span></div>`).join('')}</div>`;
     const withVat = (u, flt) => t[u].filter(flt).reduce((a, c) => a + c.p * (1 + c.v / 100), 0);
     $('#mtTariff').innerHTML = `<div class="card-h"><h3>Cijene</h3><div class="row-btns"><button class="btn sm ghost" id="mtTEdit">✎ Uredi cijene</button><button class="btn sm ghost" id="mtTNew">＋ Nove cijene od…</button></div></div>
       <p class="muted small">Vrijede od <b>${fmtDate(t.from)}</b>${ts.length > 1 ? ` · ranije cijene: ${ts.slice(1).map((x) => fmtDate(x.from)).join(', ')}` : ''}. Cijene su bez PDV-a; PDV se dodaje po stavci.</p>
@@ -312,8 +314,8 @@ export function installMeters(A) {
   function renderCfg() {
     const c = M().cfg;
     $('#mtCfg').innerHTML = `<h3>Postavke brojila</h3><div class="form mt-cfg">
-      <label>Moj udio u zajedničkim naknadama (%)<input type="number" id="mtShare" min="0" max="100" step="1" value="${c.share}"></label>
-      <label>Udio više tarife (VT) u potrošnji struje (%)<input type="number" id="mtVt" min="0" max="100" step="1" value="${c.vtShare}"><span class="muted small">Glavno i moje brojilo očitavaju se kao jedno stanje; potrošnja se dijeli na VT i NT u ovom omjeru (zadano 60 % VT, 40 % NT).</span></label>
+      <label>Moj udio u fiksnim mjesečnim naknadama kuće (%)<input type="number" id="mtShare" min="0" max="100" step="1" value="${c.share}"><span class="muted small">Opskrbna naknada, mjerno mjesto, fiksna naknada za plin i fiksni dio vode dijele se u ovom omjeru (zadano pola-pola). Naknade koje se plaćaju po kWh/m³ (mrežarina, OIE, naknade za vode) računaju se prema vašoj potrošnji.</span></label>
+      <label>Udio više tarife (VT) u potrošnji struje (%)<input type="number" id="mtVt" min="0" max="100" step="1" value="${c.vtShare}"><span class="muted small">Brojilo se očitava kao jedno stanje; potrošnja se dijeli na VT i NT u ovom omjeru (zadano 60 % VT, 40 % NT).</span></label>
       <label>Plin: kWh po m³ (s računa HEP-Plina)<input type="number" id="mtGas" min="5" max="15" step="0.001" value="${c.gasKwh}"></label>
       <label>Podsjetnik za očitanje: dan u mjesecu<input type="number" id="mtDay" min="1" max="28" value="${c.remindDay}"></label>
       <label>Vrijeme podsjetnika<input type="time" id="mtTime" value="${c.remindTime}"></label>
@@ -326,10 +328,11 @@ export function installMeters(A) {
   }
 
   // ---------- unos očitanja ----------
+  // upisuju se samo moja brojila (glavna brojila se ne očitavaju)
   const FIELDS = [
-    ['el', 'Struja (kWh)', [['main', 'el', 'Glavno'], ['mine', 'el', 'Moje']]],
-    ['w', 'Voda (m³)', [['main', 'w', 'Glavno'], ['mine', 'w', 'Moje']]],
-    ['g', 'Plin (m³)', [['main', 'g', 'Glavno'], ['mine', 'g', 'Moje']]],
+    ['el', 'Struja (kWh)', [['mine', 'el', 'Stanje brojila']]],
+    ['w', 'Voda (m³)', [['mine', 'w', 'Stanje brojila']]],
+    ['g', 'Plin (m³)', [['mine', 'g', 'Stanje brojila']]],
   ];
   function prevOf(date, excludeId, side, key) {
     const r = sorted().filter((x) => x.id !== excludeId && x.date < date && x[side]?.[key] !== null && x[side]?.[key] !== undefined);
@@ -340,20 +343,20 @@ export function installMeters(A) {
     const val = (s, k) => (rec?.[s]?.[k] ?? '');
     const html = `<h3>${rec ? 'Uredi očitanje' : 'Novo očitanje brojila'}</h3>
       <label>Datum očitanja<input type="date" name="date" value="${date}" required></label>
-      <p class="muted small" style="margin:4px 0 8px">Upišite stanja sa svih brojila. Glavno brojilo nije obvezno, ali bez njega se zajedničke naknade ne mogu točno podijeliti. Ispod polja vidite prethodno stanje i potrošnju.</p>
-      ${FIELDS.map(([u, t, fs]) => `<fieldset class="mt-fs"><legend>${UTIL[u].icon} ${t}</legend><div class="mt-grid">${fs.map(([s, k, l]) => `<label>${l}<input type="number" step="0.001" min="0" inputmode="decimal" name="${s}.${k}" value="${val(s, k)}"><span class="muted small mt-hint" data-h="${s}.${k}"></span><span class="mt-reset" data-rs="${s}.${k}" hidden>Novo brojilo? Početno stanje: <input type="number" step="0.001" min="0" name="reset.${s}.${k}" value="${rec?.reset?.[`${s}.${k}`] ?? 0}"></span></label>`).join('')}</div></fieldset>`).join('')}
+      <p class="muted small" style="margin:4px 0 8px">Upišite stanja svojih brojila. Ispod polja vidite prethodno stanje i potrošnju.</p>
+      ${FIELDS.map(([u, t, fs]) => `<fieldset class="mt-fs"><legend>${UTIL[u].icon} ${t}</legend><div class="mt-grid one">${fs.map(([s, k, l]) => `<label>${l}<input type="number" step="0.001" min="0" inputmode="decimal" name="${s}.${k}" value="${val(s, k)}"><span class="muted small mt-hint" data-h="${s}.${k}"></span><span class="mt-reset" data-rs="${s}.${k}" hidden>Novo brojilo? Početno stanje: <input type="number" step="0.001" min="0" name="reset.${s}.${k}" value="${rec?.reset?.[`${s}.${k}`] ?? 0}"></span></label>`).join('')}</div></fieldset>`).join('')}
       <label>Napomena<input name="note" value="${esc(rec?.note || '')}" placeholder="npr. zamijenjeno brojilo"></label>
       <div class="act"><button class="btn ghost" value="cancel" formnovalidate>Odustani</button><button class="btn">Spremi</button></div>`;
     A.openDialog(html, (fd) => {
       const r = rec || { id: uid() };
-      r.date = fd.get('date'); r.main = {}; r.mine = {}; r.reset = {}; r.note = fd.get('note') || '';
+      r.date = fd.get('date'); r.main ||= {}; r.mine = {}; r.reset = Object.fromEntries(Object.entries(r.reset || {}).filter(([k]) => k.startsWith('main.'))); r.note = fd.get('note') || '';
       for (const [, , fs] of FIELDS) for (const [s, k] of fs) {
         const v = n(fd.get(`${s}.${k}`)); if (v !== null) r[s][k] = v;
         const p = prevOf(r.date, r.id, s, k);
         if (v !== null && p !== null && v < p) r.reset[`${s}.${k}`] = n(fd.get(`reset.${s}.${k}`)) ?? 0;
       }
       if (!Object.keys(r.reset).length) delete r.reset;
-      if (!Object.keys(r.mine).length && !Object.keys(r.main).length) { A.toast('Upišite barem jedno stanje brojila.'); return false; }
+      if (!Object.keys(r.mine).length) { A.toast('Upišite barem jedno stanje brojila.'); return false; }
       if (!rec) M().readings.push(r);
       A.save(); selPeriod = null; render();
       const ps = periods(), p = ps.find((x) => x.id === r.id);
@@ -378,7 +381,7 @@ export function installMeters(A) {
     const row = (u, c, i) => `<div class="mt-trow"><input name="${u}.${i}.n" value="${esc(c.n)}"><input name="${u}.${i}.p" type="number" step="0.000001" value="${c.p}"><select name="${u}.${i}.u">${[['kWh', '€/kWh'], ['VT', '€/kWh VT'], ['NT', '€/kWh NT'], ['m3', '€/m³'], ['mj', '€/mj.']].filter(([k]) => (u === 'w' ? ['m3', 'mj'] : u === 'g' ? ['kWh', 'mj'] : ['kWh', 'VT', 'NT', 'mj']).includes(k)).map(([k, l]) => `<option value="${k}" ${c.u === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select name="${u}.${i}.s"><option value="moje" ${c.s === 'moje' ? 'selected' : ''}>moja potrošnja</option><option value="pola" ${c.s === 'pola' ? 'selected' : ''}>dijeli se</option></select><input name="${u}.${i}.v" type="number" step="1" min="0" max="25" value="${c.v}" title="PDV %"></div>`;
     const html = `<h3>${isNew ? 'Nove cijene' : 'Uredi cijene'}</h3>
       <label>Vrijede od<input type="date" name="from" value="${t.from}" required></label>
-      <p class="muted small">Cijene bez PDV-a. „Moja potrošnja” – plaćam prema svom brojilu; „dijeli se” – dijeli se trošak cijele kuće prema mom udjelu. Zadnji stupac je PDV u %. Za uklanjanje stavke obrišite naziv.</p>
+      <p class="muted small">Cijene bez PDV-a. Stavke po kWh/m³ uvijek se računaju prema vašoj potrošnji. Mjesečne stavke označene s „dijeli se” množe se s vašim udjelom (zadano 50 %). Zadnji stupac je PDV u %. Za uklanjanje stavke obrišite naziv.</p>
       ${['el', 'g', 'w'].map((u) => `<fieldset class="mt-fs"><legend>${UTIL[u].icon} ${UTIL[u].name}</legend><div class="mt-thead"><span>Stavka</span><span>Cijena</span><span>Jedinica</span><span>Plaća se</span><span>PDV</span></div>${t[u].map((c, i) => row(u, c, i)).join('')}${row(u, { n: '', p: 0, u: u === 'w' ? 'm3' : 'kWh', s: 'pola', v: u === 'g' ? 5 : 13 }, t[u].length)}</fieldset>`).join('')}
       <label>Prag struje (kWh u 6 mjeseci, kuća)<input type="number" name="elLimit" value="${t.elLimit ?? 3000}"></label>
       <label>Uvećanje cijene energije iznad praga (%)<input type="number" name="elSurcharge" value="${t.elSurcharge ?? 35}"></label>
@@ -420,7 +423,7 @@ export function installMeters(A) {
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Moje financije//HR', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
       `UID:moje-financije-brojila-${Date.now()}@local`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
       `DTSTART;TZID=Europe/Zagreb:${ds}`, 'DURATION:PT10M', `RRULE:FREQ=MONTHLY;BYMONTHDAY=${c.remindDay}`, 'SUMMARY:Očitaj brojila (struja\\, voda\\, plin)',
-      `DESCRIPTION:Očitaj glavna i svoja brojila i upiši ih u Moje financije: ${url}`, `URL:${url}`,
+      `DESCRIPTION:Očitaj brojila (struja, voda, plin) i upiši ih u Moje financije: ${url}`, `URL:${url}`,
       'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', 'DESCRIPTION:Očitaj brojila', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
@@ -434,7 +437,7 @@ export function installMeters(A) {
     if (!dueNow()) { el.hidden = true; return; }
     const last = sorted().at(-1);
     el.hidden = false;
-    el.innerHTML = `<div class="mt-today"><div class="mt-ti">🎛️</div><div><b>Vrijeme je za očitanje brojila</b><div class="muted small">Struja, voda i plin – glavna i vaša brojila.${last ? ` Zadnje očitanje: ${fmtDate(last.date)}` : ''}</div></div><button class="btn sm" id="mtTodayBtn">Upiši očitanje</button></div>`;
+    el.innerHTML = `<div class="mt-today"><div class="mt-ti">🎛️</div><div><b>Vrijeme je za očitanje brojila</b><div class="muted small">Struja, voda i plin.${last ? ` Zadnje očitanje: ${fmtDate(last.date)}` : ''}</div></div><button class="btn sm" id="mtTodayBtn">Upiši očitanje</button></div>`;
     $('#mtTodayBtn').onclick = () => { A.go('brojila'); setTimeout(() => openReading(), 150); };
   }
 

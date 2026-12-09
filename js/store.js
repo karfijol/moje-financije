@@ -57,7 +57,14 @@ async function gh(cfg, path, opts = {}) {
 export async function pullGithub(cfg) {
   const f = await gh(cfg, cfg.path || 'financije.json');
   if (!f) return { data: null, sha: null };
-  return { data: JSON.parse(fromB64(f.content)), sha: f.sha };
+  let b64 = f.content;
+  // datoteke veće od 1 MB GitHub vraća bez sadržaja – tada se čitaju preko git blob API-ja (do 100 MB)
+  if (!b64 || f.encoding === 'none') {
+    const res = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/git/blobs/${f.sha}`, { headers: { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+    if (!res.ok) throw new Error(`GitHub ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    b64 = (await res.json()).content;
+  }
+  return { data: JSON.parse(fromB64(b64)), sha: f.sha };
 }
 
 export async function pushGithub(cfg, data, sha) {
