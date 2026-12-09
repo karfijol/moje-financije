@@ -1,5 +1,5 @@
 {
-  "version": "1.10.1",
-  "date": "2026-12-06",
-  "changes": "Minimal je glavni stil; nova ikona aplikacije u stilu Minimal."
+  "version": "1.11.1",
+  "date": "2026-12-09",
+  "changes": "Brojila: glavno brojilo struje upisuje se kao jedno stanje i dijeli 60 % VT / 40 % NT."
 }

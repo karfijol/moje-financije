@@ -5,6 +5,7 @@ import { detectPbz, parsePbzAccount, parsePbzCard, parseCsv } from './parse.js';
 import { EXPENSE_CATS, INCOME_CATS, TRANSFER_CAT, ALL_CATS, catColor, catIcon, categorize, merchantOf } from './categories.js';
 import { ocrReceipt, itemKeyNorm, parseReceiptText } from './ocr.js';
 import { installFeatures } from './features.js';
+import { installMeters } from './meters.js';
 import { ICON_PATHS, watchIcons } from './icons.js';
 watchIcons();
 import { backupSupported, chooseFolder, disableBackup, writeBackup as writeBackupRaw, backupMeta, backedUpToday, hasFolder, restorePrefs, BACKUP_SUBFOLDER, BACKUP_KEEP } from './backup.js';
@@ -29,6 +30,7 @@ let curMonth = (() => { const d = new Date(); return `${d.getFullYear()}-${Strin
 let view = 'pregled';
 let txDay = null; // filtar transakcija po danu (iz kalendara potrošnje)
 let FX = null; // dodatne mogućnosti (features.js)
+let MT = null;
 let txLimit = 150;
 const charts = {};
 
@@ -131,6 +133,7 @@ function render() {
   if (view === 'investicije') renderInvest();
   if (view === 'postavke') renderSettings();
   if (FX) FX.afterRender(view);
+  if (MT) { if (view === 'brojila') MT.render(); if (view === 'danas') MT.todayCard(); }
 }
 
 // ---------- Chart.js zajedničke postavke ----------
@@ -1025,6 +1028,8 @@ $('#btnAsk').onclick = () => {
   };
 };
 // ---------- sučelje za dodatne mogućnosti ----------
+MT = installMeters({ get data() { return data; }, save, render, go, toast, openDialog, chart, esc, eur, eur2, fmtDate, uid, $ });
+MT.wire();
 FX = installFeatures({
   get data() { return data; }, save, render, go, toast, openDialog, monthStats, coverageMonths, effective, lastMonths, monthTx,
   get curMonth() { return curMonth; }, setMonth: (m) => { curMonth = m; }, setTxDay: (d) => { txDay = d; },

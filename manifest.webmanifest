@@ -49,6 +49,17 @@
           "sizes": "192x192"
         }
       ]
+    },
+    {
+      "name": "Očitaj brojila",
+      "short_name": "Brojila",
+      "url": "./?akcija=brojila",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ],
   "share_target": {

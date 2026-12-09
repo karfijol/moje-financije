@@ -579,6 +579,7 @@ export function installFeatures(A) {
     history.replaceState(null, '', location.pathname);
     if (akc === 'brzo') setTimeout(() => quickAdd(), 300);
     if (akc === 'racun') setTimeout(() => A.chooseReceipt(), 300);
+    if (akc === 'brojila') setTimeout(() => A.go('brojila'), 200);
     if (akc === 'dijeljeno') {
       try {
         const cache = await caches.open('moje-financije-dijeljeno');
@@ -602,7 +603,7 @@ export function installFeatures(A) {
       if (view === 'racuni') renderReview();
       if (view === 'postavke') renderSettingsExtras();
       $('.month-pick').style.visibility = ['pregled', 'transakcije', 'planiranje', 'racuni'].includes(view) ? 'visible' : 'hidden';
-      $('#fab').hidden = view === 'postavke';
+      $('#fab').hidden = view === 'postavke' || view === 'brojila';
     },
     dashboard,
     reviewQueue,

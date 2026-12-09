@@ -86,3 +86,6 @@ Pri pakiranju nove verzije pokrenuti generiranje `js/files.js` (popis datoteka a
 ## Stilovi i ikone
 Postavke → Izgled i navike → Stil izgleda: Ponoć, Minimal, Ocean, Pijesak, Grafit (svaki ima svijetlu i tamnu temu).
 Ikone: [Lucide](https://lucide.dev) (ISC), generira ih `make_icons.py` u `js/icons.js`. Fontovi: Inter, Manrope, Space Grotesk (SIL OFL), u `vendor/fonts`.
+
+## Brojila
+Odjeljak Brojila: očitanja glavnih (kuća) i mojih (stan) brojila za struju, vodu i plin. Moja potrošnja × cijena energije/vode + zajedničke naknade kuće × moj udio (zadano 50 %). Cijene (HEP Elektra, HEP-Plin Osijek, Vodovod-Osijek) se uređuju u aplikaciji i imaju datum od kojeg vrijede. Povijest iz Excela uvozi se datotekom `brojila-povijest.json`.

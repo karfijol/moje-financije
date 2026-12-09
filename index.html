@@ -29,6 +29,7 @@
       <a data-view="uvoz"><span>⬆️</span>Uvoz izvoda</a>
       <a data-view="planiranje"><span>🗓️</span>Planiranje</a>
       <a data-view="investicije"><span>📈</span>Investicije</a>
+      <a data-view="brojila"><span>🎛️</span>Brojila</a>
       <a data-view="postavke"><span>⚙️</span>Postavke</a>
     </nav>
     <div class="sync" id="syncState">Podaci: samo na ovom uređaju</div>
@@ -59,6 +60,7 @@
       </div>
       <div class="card safe" id="safeCard"></div>
       <div class="review-banner" id="reviewBanner" hidden></div>
+      <div class="card mt-todaycard" id="meterToday" hidden></div>
       <div class="card"><div class="card-h"><h3>Brzi unos</h3><a class="link" id="tplManage" data-go="postavke">Predlošci</a></div><div class="chips" id="tplChips"></div></div>
       <div class="grid g-1-1">
         <div class="card"><div class="card-h"><h3>Danas</h3><button class="btn sm ghost" id="btnNoSpend">Danas bez troškova ✓</button></div><div id="todayList"></div></div>
@@ -214,6 +216,35 @@
     </section>
 
     <!-- RAČUNI -->
+    <!-- BROJILA -->
+    <section class="view" id="v-brojila" hidden>
+      <div class="card mt-head" id="mtHead"></div>
+      <div class="kpis" id="mtKpis"></div>
+      <div class="card mt-empty" id="mtEmpty" hidden>
+        <h3>Još nema očitanja</h3>
+        <p class="muted">Upišite prvo očitanje glavnih i svojih brojila ili uvezite dosadašnju povijest iz datoteke <code>brojila-povijest.json</code> (nalazi se u mapi D:\Budget).</p>
+        <div class="row-btns"><button class="btn" id="mtEmptyAdd">＋ Prvo očitanje</button><label class="btn ghost">⬆️ Uvezi povijest<input type="file" id="mtEmptyImp" accept=".json,application/json" hidden></label></div>
+      </div>
+      <div id="mtCharts">
+        <div class="card">
+          <div class="card-h"><h3>Potrošnja po mjesecima i trend</h3><div class="mt-tabs" id="mtTabs"><button data-u="el" class="on">⚡ Struja</button><button data-u="w">💧 Voda</button><button data-u="g">🔥 Plin</button></div></div>
+          <div class="chart-box tall"><canvas id="mtChUse"></canvas></div>
+        </div>
+        <div class="grid g-1-1">
+          <div class="card"><div class="card-h"><h3>Usporedba po godinama</h3></div><div class="chart-box"><canvas id="mtChYoY"></canvas></div></div>
+          <div class="card" id="mtCostWrap"><div class="card-h"><h3>Moj trošak po mjesecima</h3></div><div class="chart-box"><canvas id="mtChCost"></canvas></div></div>
+        </div>
+      </div>
+      <div class="card" id="mtBill"></div>
+      <div class="card" id="mtYear"><div class="card-h"><h3>Godišnji pregled (moja potrošnja)</h3></div><div class="table-wrap"><table class="mt-tbl"><thead><tr><th>Godina</th><th class="r">Struja</th><th class="r">Voda</th><th class="r">Plin</th><th class="r">Moj trošak</th></tr></thead><tbody id="mtYearBody"></tbody></table></div></div>
+      <div class="card"><div class="card-h"><h3>Očitanja</h3><span class="muted small" id="mtReadSub"></span></div>
+        <div class="table-wrap mt-read"><table class="mt-tbl"><thead><tr><th>Datum</th><th class="r">Glavno<br>struja</th><th class="r">Moje<br>struja</th><th class="r">Glavno<br>voda</th><th class="r">Moje<br>voda</th><th class="r">Glavno<br>plin</th><th class="r">Moje<br>plin</th><th></th></tr></thead><tbody id="mtReadBody"></tbody></table></div></div>
+      <div class="grid g-2-1">
+        <div class="card" id="mtTariff"></div>
+        <div class="card" id="mtCfg"></div>
+      </div>
+    </section>
+
     <section class="view" id="v-racuni" hidden>
       <div class="card" id="reviewCard">
         <div class="card-h"><h3>Plaćanja bez računa</h3><span class="muted" id="reviewSub"></span></div>
@@ -241,7 +272,7 @@
 
     <!-- POSTAVKE -->
     <section class="view" id="v-postavke" hidden>
-      <div class="card quick-links"><a class="btn ghost" data-go="investicije">📈 Investicije</a><a class="btn ghost" data-go="uvoz">⬆️ Uvoz izvoda</a><a class="btn ghost" data-go="pregled">📊 Pregled</a></div>
+      <div class="card quick-links"><a class="btn ghost" data-go="brojila">🎛️ Brojila</a><a class="btn ghost" data-go="investicije">📈 Investicije</a><a class="btn ghost" data-go="uvoz">⬆️ Uvoz izvoda</a><a class="btn ghost" data-go="pregled">📊 Pregled</a></div>
       <div class="card ver-card">
         <div><h3>O aplikaciji</h3><p class="muted small" style="margin:4px 0 0">Učitana verzija: <b id="appVerSet"></b><span id="appVerRemote"></span></p></div>
         <button class="btn ghost" id="btnCheckUpd">🔄 Provjeri ima li nove verzije</button>
